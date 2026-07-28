@@ -1,0 +1,134 @@
+import java.util.Base64
+
+apply plugin: "com.android.application"
+
+def setting = { String propertyName, String environmentName, String defaultValue = "" ->
+    def propertyValue = project.findProperty(propertyName)
+    def environmentValue = System.getenv(environmentName)
+    def value = propertyValue != null ? propertyValue : environmentValue
+    return value == null ? defaultValue : value.toString().trim()
+}
+
+def portSetting = { String propertyName, String environmentName, int defaultValue ->
+    def rawValue = setting(propertyName, environmentName, defaultValue.toString())
+    try {
+        def value = Integer.parseInt(rawValue)
+        if (value < 1 || value > 65535) {
+            throw new GradleException(
+                "${propertyName}/${environmentName} must be between 1 and 65535."
+            )
+        }
+        return value
+    } catch (NumberFormatException exception) {
+        throw new GradleException(
+            "${propertyName}/${environmentName} must be a valid port.",
+            exception
+        )
+    }
+}
+
+def javaString = { String value ->
+    return "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+}
+
+def credentialFileAsBase64 = { String propertyName, String environmentName ->
+    def configuredPath = setting(propertyName, environmentName)
+    if (configuredPath.isEmpty()) {
+        return ""
+    }
+    def credentialFile = file(configuredPath)
+    if (!credentialFile.isFile()) {
+        throw new GradleException(
+            "${propertyName}/${environmentName} does not point to a readable file."
+        )
+    }
+    return Base64.getEncoder().encodeToString(credentialFile.bytes)
+}
+
+def remoteSshHost = setting("cutpilotRemoteSshHost", "CUTPILOT_REMOTE_SSH_HOST")
+def remoteSshPort = portSetting("cutpilotRemoteSshPort", "CUTPILOT_REMOTE_SSH_PORT", 22)
+def remoteSshUser = setting("cutpilotRemoteSshUser", "CUTPILOT_REMOTE_SSH_USER")
+def remoteLocalPort = portSetting(
+    "cutpilotRemoteLocalPort",
+    "CUTPILOT_REMOTE_LOCAL_PORT",
+    18010
+)
+def remoteServiceHost = setting(
+    "cutpilotRemoteServiceHost",
+    "CUTPILOT_REMOTE_SERVICE_HOST",
+    "127.0.0.1"
+)
+def remoteServicePort = portSetting(
+    "cutpilotRemoteServicePort",
+    "CUTPILOT_REMOTE_SERVICE_PORT",
+    8000
+)
+def remotePrivateKey = credentialFileAsBase64(
+    "cutpilotRemotePrivateKeyFile",
+    "CUTPILOT_REMOTE_PRIVATE_KEY_FILE"
+)
+def remoteKnownHosts = credentialFileAsBase64(
+    "cutpilotRemoteKnownHostsFile",
+    "CUTPILOT_REMOTE_KNOWN_HOSTS_FILE"
+)
+def remoteConfigured = !remoteSshHost.isEmpty()
+    && !remoteSshUser.isEmpty()
+    && !remotePrivateKey.isEmpty()
+    && !remoteKnownHosts.isEmpty()
+
+android {
+    namespace "cn.cutpilot.controller"
+    compileSdk 36
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    defaultConfig {
+        applicationId "cn.cutpilot.controller"
+        minSdk 29
+        targetSdk 36
+        versionCode 9
+        versionName "1.0.8"
+    }
+
+    flavorDimensions "connectivity"
+    productFlavors {
+        lan {
+            dimension "connectivity"
+        }
+        remote {
+            dimension "connectivity"
+            applicationIdSuffix ".remote"
+            resValue "string", "app_name", "CutPilot 公网版"
+            buildConfigField "boolean", "REMOTE_CONFIGURED", remoteConfigured.toString()
+            buildConfigField "String", "REMOTE_SSH_HOST", javaString(remoteSshHost)
+            buildConfigField "int", "REMOTE_SSH_PORT", remoteSshPort.toString()
+            buildConfigField "String", "REMOTE_SSH_USER", javaString(remoteSshUser)
+            buildConfigField "int", "REMOTE_LOCAL_PORT", remoteLocalPort.toString()
+            buildConfigField "String", "REMOTE_SERVICE_HOST", javaString(remoteServiceHost)
+            buildConfigField "int", "REMOTE_SERVICE_PORT", remoteServicePort.toString()
+            buildConfigField "String", "REMOTE_PRIVATE_KEY_BASE64", javaString(remotePrivateKey)
+            buildConfigField "String", "REMOTE_KNOWN_HOSTS_BASE64", javaString(remoteKnownHosts)
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = "UTF-8"
+    }
+}
+
+dependencies {
+    remoteImplementation "com.github.mwiede:jsch:0.2.16"
+}

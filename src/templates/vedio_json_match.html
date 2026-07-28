@@ -1,0 +1,1150 @@
+<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>视频歌词匹配</title>
+    <style> 
+    body{font-family:system-ui;background:#0b1020;color:#f8fafc;margin:0}
+    .w{max-width:1200px;margin:0 auto;padding:24px}
+    header{display:flex;justify-content:space-between;align-items:center}
+    .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+    .card{background:#12182d;border:1px solid #1f273d;border-radius:12px;padding:16px}
+    .btn{background:#0f766e;color:#fff;border:none;border-radius:10px;padding:10px 16px;cursor:pointer}
+    .btn.secondary{background:#334155}
+    .btn.warn{background:#ef4444}
+    input[type=file]{display:none}
+    input,select{padding:10px;border-radius:8px;border:1px solid #263354;background:#0f172a;color:#f8fafc}
+    .row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .list{max-height:420px;overflow:auto}
+    .thumbs{display:grid;grid-template-columns:1fr;gap:16px;max-height:420px;overflow:auto}
+    .thumb{background:#0f172a;border-radius:10px;padding:16px}
+    video{width:100%;max-height:480px;background:#000;border-radius:8px}
+    .status{color:#94a3b8;margin-top:8px}
+    .hl{color:#93c5fd}
+    .err{color:#ef4444;font-weight:bold}
+    .ok{color:#22c55e}
+    .summary-box{margin-top:8px;padding:10px 12px;background:#0f172a;border-radius:8px;min-height:24px;color:#cbd5e1}
+    .empty{padding:24px;text-align:center;color:#94a3b8;border:1px dashed #334155;border-radius:10px;background:#0f172a}
+    .muted{color:#94a3b8;font-size:12px}
+    .card.fullscreen{position:fixed;top:0;left:0;right:0;bottom:0;width:100%;height:100%;z-index:9999;margin:0;border-radius:0;display:flex;flex-direction:column;overflow:hidden}
+    .card.fullscreen h2{flex-shrink:0;display:flex;justify-content:space-between;align-items:center}
+    .card.fullscreen .thumbs{overflow-y:auto;flex:1;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));align-content:start;padding-right:8px;max-height:none}
+    .modal-mask{position:fixed;inset:0;background:rgba(2,6,23,.72);display:none;align-items:center;justify-content:center;z-index:10000}
+    .modal-mask.open{display:flex}
+    .modal{width:min(820px,92vw);max-height:82vh;background:#12182d;border:1px solid #1f273d;border-radius:14px;display:flex;flex-direction:column}
+    .modal-hd,.modal-ft{padding:16px;border-bottom:1px solid #1f273d}
+    .modal-ft{border-bottom:none;border-top:1px solid #1f273d;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+    .modal-bd{padding:16px;overflow:auto}
+    .source-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+    .src-item{display:flex;align-items:center;gap:8px;background:#0f172a;padding:8px 10px;border-radius:8px;border:1px solid #334155}
+    .tag{display:inline-flex;align-items:center;gap:8px;background:#1e293b;padding:4px 10px;border-radius:999px;font-size:13px;border:1px solid #334155}
+    .debug-card{margin-top:12px;background:#0f172a;border:1px solid #334155;border-radius:10px;padding:12px}
+    .debug-card details{display:block}
+    .debug-card summary{cursor:pointer;color:#93c5fd;font-weight:600}
+    .debug-grid{display:grid;grid-template-columns:1fr;gap:10px;margin-top:12px}
+    .debug-box{background:#020617;border:1px solid #1e293b;border-radius:8px;padding:10px}
+    .debug-box h3{margin:0 0 8px 0;font-size:14px;color:#cbd5e1}
+    .debug-box pre{margin:0;white-space:pre-wrap;word-break:break-word;font-size:12px;line-height:1.5;color:#cbd5e1}
+    a{color:#93c5fd}
+    </style></head><body><div class="w"><header><h1>视频歌词匹配</h1></header>
+    <div class="card">
+      <div class="row" style="margin-bottom:12px">
+        <label class="btn" for="j">1.上传歌词JSON</label><input id="j" type="file" accept="application/json"/>
+      </div>
+      <div class="row" style="margin-bottom:12px;align-items:flex-start">
+        <div style="flex:1">
+          <div class="row">
+            <input id="dir" type="text" placeholder="视频素材库根目录 (包含多个子文件夹)" style="flex:1"/>
+            <button id="btnLoadSources" class="btn" style="background:#3b82f6">加载素材源</button>
+            <button id="btnManageSources" class="btn secondary" type="button">管理素材源</button>
+          </div>
+          <div id="sourceSummary" class="summary-box">请先输入根目录并加载素材源...</div>
+        </div>
+      </div>
+      <div class="row">
+        <input id="k" type="number" value="3" min="1" max="10" style="width:100px" placeholder="Top K"/>
+        <button id="preview" class="btn">生成预览</button>
+        <button id="btnCheckAi" class="btn secondary" type="button">检验AI是否有效</button>
+        <div id="mi" class="status"></div>
+      </div>
+      <div id="st" class="status"></div>
+    </div>
+    <div class="grid">
+      <div class="card"><h2>歌词</h2><div id="list" class="list"></div></div>
+      <div id="previewCard" class="card">
+        <h2>匹配预览 <button id="btnExpand" class="btn secondary" style="padding:4px 8px;font-size:14px">⛶ 展开</button></h2>
+        <div id="hint" class="status" style="margin-bottom:8px"></div>
+        <div id="thumbs" class="thumbs"></div>
+        <div class="debug-card">
+          <details id="debugDetails">
+            <summary>AI 调试信息</summary>
+            <div id="debugPanel" class="debug-grid"></div>
+          </details>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="margin-top:12px"><h2>文件夹检索</h2>
+      <div class="row"><input id="search" type="text" placeholder="输入检索词" style="flex:1"/><button id="btnSearch" class="btn">检索</button><button id="btnAdd" class="btn">添加到当前匹配预览</button></div>
+      <div id="searchStatus" class="status"></div>
+      <div id="searchThumbs" class="thumbs"></div>
+    </div>
+    <div class="card"><div class="row">
+      <button id="compose" class="btn" disabled>开始拼接</button>
+      <div id="prog" class="status"></div>
+    </div><div id="done" class="status"></div></div>
+
+    <div id="sourceModalMask" class="modal-mask" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="sourceModalTitle">
+        <div class="modal-hd">
+          <div class="row" style="justify-content:space-between">
+            <h2 id="sourceModalTitle" style="margin:0">素材源选择</h2>
+            <button id="btnCloseSources" class="btn warn" type="button" style="padding:6px 10px">关闭</button>
+          </div>
+        </div>
+        <div class="modal-bd">
+          <div class="row" style="margin-bottom:12px">
+            <input id="sourceSearch" type="text" placeholder="搜索素材源名称" style="flex:1"/>
+            <button id="btnSelectAllSources" class="btn secondary" type="button">全选</button>
+            <button id="btnClearSources" class="btn secondary" type="button">全不选</button>
+          </div>
+          <div id="sourceModalStatus" class="status" style="margin-top:0"></div>
+          <div id="sourceModalList" class="source-grid" style="margin-top:12px"></div>
+        </div>
+        <div class="modal-ft">
+          <div id="sourceModalSummary" class="status" style="margin-top:0"></div>
+          <div class="row">
+            <button id="btnCancelSources" class="btn secondary" type="button">取消</button>
+            <button id="btnApplySources" class="btn" type="button">确认</button>
+          </div>
+        </div>
+      </div>
+    </div>
+<script src="/static/api_client.js"></script>
+<script>
+    const j=document.getElementById('j'),dir=document.getElementById('dir'),k=document.getElementById('k'),preview=document.getElementById('preview'),btnCheckAi=document.getElementById('btnCheckAi');
+    const st=document.getElementById('st'),list=document.getElementById('list'),thumbs=document.getElementById('thumbs');
+    const mi=document.getElementById('mi'),hint=document.getElementById('hint');
+    const debugPanel=document.getElementById('debugPanel'),debugDetails=document.getElementById('debugDetails');
+    const compose=document.getElementById('compose'),prog=document.getElementById('prog'),done=document.getElementById('done');
+    const search=document.getElementById('search'),btnSearch=document.getElementById('btnSearch'),btnAdd=document.getElementById('btnAdd'),searchStatus=document.getElementById('searchStatus'),searchThumbs=document.getElementById('searchThumbs');
+    const previewCard=document.getElementById('previewCard'),btnExpand=document.getElementById('btnExpand');
+    const btnLoadSources=document.getElementById('btnLoadSources'),btnManageSources=document.getElementById('btnManageSources'),sourceSummary=document.getElementById('sourceSummary');
+    const sourceModalMask=document.getElementById('sourceModalMask'),sourceModalList=document.getElementById('sourceModalList'),sourceModalStatus=document.getElementById('sourceModalStatus'),sourceModalSummary=document.getElementById('sourceModalSummary');
+    const sourceSearch=document.getElementById('sourceSearch'),btnCloseSources=document.getElementById('btnCloseSources'),btnCancelSources=document.getElementById('btnCancelSources'),btnApplySources=document.getElementById('btnApplySources'),btnSelectAllSources=document.getElementById('btnSelectAllSources'),btnClearSources=document.getElementById('btnClearSources');
+
+    let lines=[],videos=[],matches={},selectedLine=null,selections={},searchSelected=[];
+    let availableSources=[],selectedSources=[],draftSelectedSources=[];
+    let debugData=null;
+    const durationCache={};
+    const trimState={};
+
+    btnExpand.addEventListener('click',()=>{
+      previewCard.classList.toggle('fullscreen');
+      if(previewCard.classList.contains('fullscreen')){
+        btnExpand.textContent='✕ 关闭';
+        btnExpand.classList.remove('secondary');
+        btnExpand.classList.add('warn');
+      }else{
+        btnExpand.textContent='⛶ 展开';
+        btnExpand.classList.remove('warn');
+        btnExpand.classList.add('secondary');
+      }
+    });
+
+    function sourceLabel(src){ return src==='.' ? '根目录文件' : src; }
+    function sourceTag(text){
+      const span=document.createElement('span');
+      span.className='tag';
+      span.textContent=text;
+      return span;
+    }
+    function updateSourceSummary(){
+      sourceSummary.innerHTML='';
+      if(!availableSources.length){
+        sourceSummary.textContent='请先输入根目录并加载素材源...';
+        return;
+      }
+      const selectedCount=selectedSources.length;
+      const totalCount=availableSources.length;
+      const info=document.createElement('div');
+      info.textContent=`已选择 ${selectedCount} / ${totalCount} 个素材源`;
+      sourceSummary.appendChild(info);
+      const tags=document.createElement('div');
+      tags.className='row';
+      tags.style.marginTop='8px';
+      const previewItems=selectedSources.slice(0,6);
+      previewItems.forEach(src=>tags.appendChild(sourceTag(sourceLabel(src))));
+      if(selectedSources.length>6){
+        tags.appendChild(sourceTag(`还有 ${selectedSources.length-6} 个`));
+      }
+      if(!selectedSources.length){
+        const muted=document.createElement('div');
+        muted.className='muted';
+        muted.textContent='当前未选择任何素材源';
+        tags.appendChild(muted);
+      }
+      sourceSummary.appendChild(tags);
+    }
+    function openSourceModal(){
+      if(!availableSources.length){
+        st.textContent='请先加载素材源';
+        return;
+      }
+      draftSelectedSources=[...selectedSources];
+      sourceSearch.value='';
+      renderSourceModal();
+      sourceModalMask.classList.add('open');
+    }
+    function closeSourceModal(){
+      sourceModalMask.classList.remove('open');
+    }
+    function renderSourceModal(){
+      const keyword=(sourceSearch.value||'').trim().toLowerCase();
+      sourceModalList.innerHTML='';
+      const filtered=availableSources.filter(src=>sourceLabel(src).toLowerCase().includes(keyword));
+      sourceModalStatus.textContent=filtered.length ? `共 ${filtered.length} 个素材源` : '没有匹配的素材源';
+      sourceModalSummary.textContent=`已勾选 ${draftSelectedSources.length} 个素材源`;
+      if(!filtered.length){
+        const empty=document.createElement('div');
+        empty.className='empty';
+        empty.textContent='没有匹配的素材源';
+        sourceModalList.appendChild(empty);
+        return;
+      }
+      filtered.forEach(src=>{
+        const label=document.createElement('label');
+        label.className='src-item';
+        const ck=document.createElement('input');
+        ck.type='checkbox';
+        ck.value=src;
+        ck.checked=draftSelectedSources.includes(src);
+        ck.addEventListener('change',()=>{
+          if(ck.checked){
+            if(!draftSelectedSources.includes(src)) draftSelectedSources.push(src);
+          }else{
+            draftSelectedSources=draftSelectedSources.filter(x=>x!==src);
+          }
+          sourceModalSummary.textContent=`已勾选 ${draftSelectedSources.length} 个素材源`;
+        });
+        const txt=document.createElement('span');
+        txt.textContent=sourceLabel(src);
+        label.appendChild(ck);
+        label.appendChild(txt);
+        sourceModalList.appendChild(label);
+      });
+    }
+
+    btnManageSources.addEventListener('click',openSourceModal);
+    btnCloseSources.addEventListener('click',closeSourceModal);
+    btnCancelSources.addEventListener('click',closeSourceModal);
+    btnApplySources.addEventListener('click',()=>{
+      selectedSources=[...draftSelectedSources];
+      updateSourceSummary();
+      closeSourceModal();
+    });
+    btnSelectAllSources.addEventListener('click',()=>{
+      draftSelectedSources=[...availableSources];
+      renderSourceModal();
+    });
+    btnClearSources.addEventListener('click',()=>{
+      draftSelectedSources=[];
+      renderSourceModal();
+    });
+    sourceSearch.addEventListener('input',renderSourceModal);
+    sourceModalMask.addEventListener('click',(e)=>{
+      if(e.target===sourceModalMask) closeSourceModal();
+    });
+
+    async function fetchJson(url,options){
+      const r=await window.AppApi.request(url,options);
+      const data=await r.json();
+      if(!r.ok) throw new Error(data.error||'请求失败');
+      return data;
+    }
+    async function uploadLyrics(file){
+      const fd=new FormData();
+      fd.append('file',file);
+      return await fetchJson('/api/embedding/upload_lyrics',{method:'POST',body:fd});
+    }
+    async function listVideos(path){
+      const fd=new FormData();
+      fd.append('dir',path);
+      fd.append('sources_json',JSON.stringify(selectedSources));
+      return await fetchJson('/api/embedding/list_videos',{method:'POST',body:fd});
+    }
+    function primeDurationCache(items){
+      (items||[]).forEach(item=>{
+        const d=Number(item.duration);
+        if(item && item.path && Number.isFinite(d) && d > 0){
+          durationCache[item.path]=d;
+        }
+      });
+    }
+    async function matchAll(path,kv){
+      const fd=new FormData();
+      fd.append('dir',path);
+      fd.append('k',kv);
+      fd.append('lines_json',JSON.stringify(lines));
+      fd.append('sources_json',JSON.stringify(selectedSources));
+      fd.append('exclude_json',JSON.stringify(getUsed()));
+      return await fetchJson('/api/embedding/match',{method:'POST',body:fd});
+    }
+    async function checkAi(){
+      return await fetchJson('/api/embedding/check_ai');
+    }
+    function getUsed(){
+      const out=[];
+      Object.keys(selections).forEach(key=>{
+        (selections[key]||[]).forEach(path=>{
+          if(!out.includes(path)) out.push(path);
+        });
+      });
+      return out;
+    }
+    function getMatchEntry(lineNum){
+      return matches[String(lineNum)] || matches[lineNum] || null;
+    }
+    function getSelectionKey(lineNum){
+      return String(lineNum);
+    }
+    function getSelectedItems(lineNum){
+      return selections[getSelectionKey(lineNum)] || [];
+    }
+    function setSelectedItems(lineNum,items){
+      selections[getSelectionKey(lineNum)]=items;
+    }
+    function normalizeItems(entry){
+      if(!entry) return [];
+      if(Array.isArray(entry)) return entry;
+      return Array.isArray(entry.items) ? entry.items : [];
+    }
+    function prettyJson(value){
+      if(value===undefined || value===null) return '';
+      if(typeof value==='string') return value;
+      try{
+        return JSON.stringify(value,null,2);
+      }catch(e){
+        return String(value);
+      }
+    }
+    function createDebugBox(title,content){
+      const box=document.createElement('div');
+      box.className='debug-box';
+      const hd=document.createElement('h3');
+      hd.textContent=title;
+      const pre=document.createElement('pre');
+      pre.textContent=content || '无';
+      box.appendChild(hd);
+      box.appendChild(pre);
+      return box;
+    }
+    function renderDebugPanel(){
+      debugPanel.innerHTML='';
+      if(!debugData){
+        debugPanel.appendChild(createDebugBox('状态','当前还没有 AI 调试数据'));
+        return;
+      }
+      const analyze=debugData.analyze_lines || {};
+      debugPanel.appendChild(createDebugBox('整段歌词', debugData.lyrics_text || '无'));
+      debugPanel.appendChild(createDebugBox('整段 AI 原始回复', analyze.raw_content || analyze.error || '无返回内容'));
+      debugPanel.appendChild(createDebugBox('整段 AI 解析结果', prettyJson(analyze.parsed_results || [])));
+      debugPanel.appendChild(createDebugBox('整段 AI 错误', analyze.error || '无'));
+
+      if(selectedLine){
+        const lineNum=selectedLine.line_num;
+        const lineDebug=(debugData.line_debug || []).find(item=>Number(item.line_num)===Number(lineNum));
+        if(lineDebug){
+          debugPanel.appendChild(createDebugBox(`当前句 #${lineNum} 最终检索词`, prettyJson(lineDebug.final_query || {})));
+          debugPanel.appendChild(createDebugBox(`当前句 #${lineNum} 是否走 fallback`, lineDebug.used_fallback ? '是' : '否'));
+          debugPanel.appendChild(createDebugBox(`当前句 #${lineNum} 整段分析结果`, prettyJson(lineDebug.analysis_result || {})));
+          if(lineDebug.used_fallback){
+            const fallback=lineDebug.fallback_debug || {};
+            debugPanel.appendChild(createDebugBox(`当前句 #${lineNum} fallback 原始回复`, fallback.raw_content || fallback.error || '无'));
+            debugPanel.appendChild(createDebugBox(`当前句 #${lineNum} fallback 明细`, prettyJson(fallback)));
+          }
+        }else{
+          debugPanel.appendChild(createDebugBox(`当前句 #${lineNum}`, '没有找到该句的调试信息'));
+        }
+      }else{
+        debugPanel.appendChild(createDebugBox('当前句状态','尚未选中歌词'));
+      }
+    }
+    function renderEmptyPreview(message){
+      thumbs.innerHTML='';
+      const empty=document.createElement('div');
+      empty.className='empty';
+      empty.textContent=message;
+      thumbs.appendChild(empty);
+    }
+    async function getDuration(path){
+      if(durationCache[path]) return durationCache[path];
+      const res=await fetchJson(`/api/embedding/duration?path=${encodeURIComponent(path)}`);
+      const d=res.duration||0;
+      durationCache[path]=d;
+      return d;
+    }
+    async function updateHintForCurrentLine(){
+      hint.textContent='';
+      hint.className='status';
+      hint.style.color='';
+      if(!selectedLine){
+        hint.textContent='请先选择歌词';
+        return;
+      }
+      const entry=getMatchEntry(selectedLine.line_num);
+      const query=entry && entry.query ? `检索词: ${entry.query}` : '';
+      const need=Math.max(0.1,selectedLine.end_time-selectedLine.start_time);
+      const arr=getSelectedItems(selectedLine.line_num);
+      if(arr.length===0){
+        hint.textContent=query ? `${query} | 当前未勾选素材` : '当前未勾选素材';
+        return;
+      }
+      const results=await Promise.all(arr.map(path=>getDuration(path)));
+      const totalSrc=results.reduce((acc,val)=>acc+val,0);
+      const ratio=totalSrc/need;
+      if(ratio<0.75){
+        const maxDur=totalSrc/0.75;
+        hint.textContent=`${query ? query + ' | ' : ''}时长不足：当前 ${totalSrc.toFixed(2)}s，最多可撑到 ${maxDur.toFixed(2)}s，需求 ${need.toFixed(2)}s`;
+        hint.className='status err';
+      }else if(ratio<=1.25){
+        hint.textContent=`${query ? query + ' | ' : ''}时长匹配良好：将自动调整倍速为 ${ratio.toFixed(2)}x`;
+        hint.className='status ok';
+      }else{
+        hint.textContent=`${query ? query + ' | ' : ''}素材偏长：当前 ${totalSrc.toFixed(2)}s，将按 1.25x 后裁剪到 ${need.toFixed(2)}s`;
+        hint.style.color='#f59e0b';
+      }
+    }
+    function renderThumbs(items){
+      thumbs.innerHTML='';
+      if(!selectedLine){
+        renderEmptyPreview('请先生成预览并选择歌词');
+        return;
+      }
+      if(!items.length){
+        renderEmptyPreview('当前歌词暂无匹配结果');
+        updateHintForCurrentLine();
+        return;
+      }
+      const curKey=getSelectionKey(selectedLine.line_num);
+      const frag=document.createDocumentFragment();
+      items.slice(0,50).forEach(it=>{
+        const c=document.createElement('div');
+        c.className='thumb';
+        const v=document.createElement('video');
+        v.src=it.url;
+        v.controls=true;
+        v.preload='metadata';
+        const nm=document.createElement('div');
+        nm.textContent=it.name||'未命名视频';
+        nm.style.marginTop='8px';
+        const ck=document.createElement('input');
+        ck.type='checkbox';
+        ck.checked=getSelectedItems(selectedLine.line_num).includes(it.path);
+        ck.addEventListener('change',async()=>{
+          const arr=[...getSelectedItems(selectedLine.line_num)];
+          if(ck.checked){
+            if(!arr.includes(it.path)) arr.push(it.path);
+          }else{
+            const idx=arr.indexOf(it.path);
+            if(idx>=0) arr.splice(idx,1);
+          }
+          setSelectedItems(selectedLine.line_num,arr);
+          updateComposeState();
+          await updateHintForCurrentLine();
+          trimToggle.disabled=!ck.checked;
+          if(!ck.checked){
+            ts.open=false;
+            trimBox.style.display='none';
+          }else{
+            if(!ts.open) ts.open=true;
+            trimBox.style.display=ts.open ? 'block' : 'none';
+            if(ts.open) await ensureDur();
+          }
+        });
+        const sc=document.createElement('div');
+        sc.className='muted';
+        sc.textContent=`score ${Number(it.score||0).toFixed(3)}`;
+        const usedElsewhere=Object.keys(selections).some(key=>key!==curKey && (selections[key]||[]).includes(it.path));
+        const usedTip=document.createElement('div');
+        usedTip.className='muted';
+        usedTip.textContent=usedElsewhere ? '该素材已在其他歌词中使用' : '未在其他歌词中使用';
+        const trimToggle=document.createElement('button');
+        trimToggle.textContent='裁剪';
+        trimToggle.className='btn secondary';
+        trimToggle.style.marginTop='8px';
+        trimToggle.style.fontSize='12px';
+        trimToggle.style.padding='6px';
+        trimToggle.disabled=!ck.checked;
+        const trimBox=document.createElement('div');
+        trimBox.style.marginTop='8px';
+        trimBox.style.padding='10px';
+        trimBox.style.border='1px solid #334155';
+        trimBox.style.borderRadius='10px';
+        trimBox.style.background='#0b1226';
+        const ts=trimState[it.path]||{open:false,start:0,end:0,dur:0};
+        trimState[it.path]=ts;
+        trimBox.style.display=(ck.checked && ts.open) ? 'block' : 'none';
+
+        const rangeRow=document.createElement('div');
+        rangeRow.className='row';
+        rangeRow.style.gap='10px';
+        rangeRow.style.marginTop='6px';
+        const startNum=document.createElement('input');
+        startNum.type='number';
+        startNum.step='0.01';
+        startNum.style.width='92px';
+        const endNum=document.createElement('input');
+        endNum.type='number';
+        endNum.step='0.01';
+        endNum.style.width='92px';
+        const applyTrim=document.createElement('button');
+        applyTrim.textContent='应用裁剪(覆盖源文件)';
+        applyTrim.className='btn warn';
+        applyTrim.style.padding='6px';
+        applyTrim.style.fontSize='12px';
+        const infoLine=document.createElement('div');
+        infoLine.className='muted';
+        infoLine.style.marginTop='6px';
+        const startRange=document.createElement('input');
+        startRange.type='range';
+        startRange.step='0.01';
+        startRange.style.width='100%';
+        const endRange=document.createElement('input');
+        endRange.type='range';
+        endRange.step='0.01';
+        endRange.style.width='100%';
+
+        function clampAndSync(from){
+          const dur=ts.dur||0;
+          let s=parseFloat(startNum.value)||0;
+          let e=parseFloat(endNum.value)||0;
+          if(s<0) s=0;
+          if(e<0) e=0;
+          if(dur>0){
+            if(s>dur) s=dur;
+            if(e>dur) e=dur;
+          }
+          if(e<=s+0.05){
+            if(from==='start') e=Math.min(dur||e, s+0.05);
+            else s=Math.max(0, e-0.05);
+          }
+          ts.start=s; ts.end=e;
+          startNum.value=s.toFixed(2);
+          endNum.value=e.toFixed(2);
+          startRange.value=String(s);
+          endRange.value=String(e);
+          const seg=Math.max(0,e-s);
+          infoLine.textContent=`选区: ${s.toFixed(2)}s ~ ${e.toFixed(2)}s | 片段时长 ${seg.toFixed(2)}s`;
+        }
+
+        async function ensureDur(){
+          if(ts.dur>0.05) return ts.dur;
+          const d=await getDuration(it.path);
+          ts.dur=d||0;
+          startRange.min='0'; endRange.min='0';
+          startRange.max=String(ts.dur||0);
+          endRange.max=String(ts.dur||0);
+          if(!ts.end || ts.end<=ts.start){
+            ts.start=0;
+            ts.end=Math.min(ts.dur||0, Math.max(0.1, (selectedLine.end_time-selectedLine.start_time)));
+          }
+          startNum.value=ts.start.toFixed(2);
+          endNum.value=ts.end.toFixed(2);
+          startRange.value=String(ts.start);
+          endRange.value=String(ts.end);
+          clampAndSync('init');
+          return ts.dur;
+        }
+
+        trimToggle.addEventListener('click',async(e)=>{
+          e.stopPropagation();
+          if(!ck.checked) return;
+          ts.open=!ts.open;
+          trimBox.style.display=ts.open ? 'block' : 'none';
+          if(ts.open) await ensureDur();
+        });
+
+        startRange.addEventListener('input',(e)=>{ startNum.value=Number(startRange.value).toFixed(2); clampAndSync('start'); });
+        endRange.addEventListener('input',(e)=>{ endNum.value=Number(endRange.value).toFixed(2); clampAndSync('end'); });
+        startNum.addEventListener('change',()=>clampAndSync('start'));
+        endNum.addEventListener('change',()=>clampAndSync('end'));
+
+        applyTrim.addEventListener('click',async(e)=>{
+          e.stopPropagation();
+          if(!ck.checked) return;
+          await ensureDur();
+          const s=ts.start||0;
+          const ed=ts.end||0;
+          if(!(ed>s+0.05)) return alert('裁剪区间不合法');
+          const warn=usedElsewhere ? '该素材已在其他歌词中使用，裁剪会影响所有引用该素材的地方。确定继续？' : '确定裁剪并覆盖源视频文件吗？';
+          if(!confirm(warn)) return;
+          st.textContent='裁剪中...';
+          const fd=new FormData();
+          fd.append('path',it.path);
+          fd.append('start',String(s));
+          fd.append('end',String(ed));
+          try{
+            const res=await fetchJson('/api/embedding/trim_video',{method:'POST',body:fd});
+            durationCache[it.path]=res.duration||Math.max(0,ed-s);
+            const vd=videos.find(x=>x.path===it.path);
+            if(vd){
+              vd.duration=res.duration||vd.duration;
+              if(res.analysis_json) vd.analysis_json=res.analysis_json;
+            }
+            const bust=(it.url.includes('?') ? '&' : '?') + 'r=' + Date.now();
+            v.src=it.url + bust;
+            v.load();
+            ts.dur=durationCache[it.path]||ts.dur;
+            if(ts.end>ts.dur) ts.end=ts.dur;
+            clampAndSync('init');
+            st.textContent=res.message || '裁剪完成';
+            updateComposeState();
+            await updateHintForCurrentLine();
+          }catch(err){
+            st.textContent=err.message;
+            alert('裁剪失败: '+err.message);
+          }
+        });
+
+        rangeRow.appendChild(startNum);
+        rangeRow.appendChild(endNum);
+        rangeRow.appendChild(applyTrim);
+        trimBox.appendChild(infoLine);
+        trimBox.appendChild(startRange);
+        trimBox.appendChild(endRange);
+        trimBox.appendChild(rangeRow);
+        const delSrc=document.createElement('button');
+        delSrc.textContent='删除源文件';
+        delSrc.className='btn warn';
+        delSrc.style.marginTop='8px';
+        delSrc.style.fontSize='12px';
+        delSrc.style.padding='6px';
+        delSrc.addEventListener('click',async()=>{
+          if(!confirm('确定要永久删除该视频文件吗？操作不可恢复！')) return;
+          const fd=new FormData();
+          fd.append('path',it.path);
+          try{
+            const deleteRes=await fetchJson('/api/embedding/delete_video',{method:'POST',body:fd});
+            videos=videos.filter(vd=>vd.path!==it.path);
+            Object.keys(selections).forEach(key=>{
+              selections[key]=(selections[key]||[]).filter(path=>path!==it.path);
+            });
+            Object.keys(matches).forEach(key=>{
+              const entry=matches[key];
+              if(entry && Array.isArray(entry.items)){
+                entry.items=entry.items.filter(item=>item.path!==it.path);
+              }
+            });
+            searchSelected=searchSelected.filter(path=>path!==it.path);
+            renderSelectedPreview();
+            renderSearch([]);
+            updateComposeState();
+            const deletedJsonCount=Array.isArray(deleteRes.deleted_jsons) ? deleteRes.deleted_jsons.length : 0;
+            if(deletedJsonCount > 0){
+              st.textContent=`已删除视频，并删除 ${deletedJsonCount} 个分析json`;
+            }else{
+              st.textContent='已删除视频';
+            }
+          }catch(err){
+            alert('删除失败: '+err.message);
+          }
+        });
+        c.appendChild(v);
+        c.appendChild(nm);
+        c.appendChild(ck);
+        c.appendChild(sc);
+        c.appendChild(usedTip);
+        c.appendChild(trimToggle);
+        c.appendChild(trimBox);
+        c.appendChild(delSrc);
+        frag.appendChild(c);
+      });
+      thumbs.appendChild(frag);
+      if(items.length>50){
+        const more=document.createElement('div');
+        more.className='muted';
+        more.textContent=`还有 ${items.length-50} 个候选未显示`;
+        thumbs.appendChild(more);
+      }
+      updateHintForCurrentLine();
+    }
+    function renderSelectedPreview(){
+      if(!selectedLine){
+        renderEmptyPreview('请先生成预览并选择歌词');
+        updateHintForCurrentLine();
+        renderDebugPanel();
+        return;
+      }
+      const entry=getMatchEntry(selectedLine.line_num);
+      renderThumbs(normalizeItems(entry));
+      renderDebugPanel();
+    }
+    function setSelectedLine(line){
+      selectedLine=line;
+      renderList();
+      renderSelectedPreview();
+    }
+    function insertLine(idx){
+      const maxId=lines.reduce((m,c)=>Math.max(m,c.line_num),0);
+      const newId=maxId+1;
+      let start=0.0,end=2.0;
+      if(idx===0){
+        if(lines.length>0){
+          end=lines[0].start_time;
+          start=Math.max(0.0,end-2.0);
+        }
+      }else{
+        const prev=lines[idx-1];
+        start=prev.end_time;
+        if(idx<lines.length){
+          end=lines[idx].start_time;
+          if(end<=start) end=start+2.0;
+        }else{
+          end=start+2.0;
+        }
+      }
+      const newLine={line_num:newId,text:'[自定义片段]',start_time:start,end_time:end};
+      lines.splice(idx,0,newLine);
+      matches[String(newId)]={items:[],query:''};
+      setSelectedLine(newLine);
+    }
+    function renderList(){
+      list.innerHTML='';
+      const topBar=document.createElement('div');
+      topBar.style.marginBottom='8px';
+      const addTop=document.createElement('button');
+      addTop.textContent='在顶部添加一行';
+      addTop.className='btn';
+      addTop.style.padding='6px 12px';
+      addTop.addEventListener('click',()=>insertLine(0));
+      topBar.appendChild(addTop);
+      list.appendChild(topBar);
+
+      lines.forEach((ln,idx)=>{
+        const d=document.createElement('div');
+        d.style.margin='8px 0';
+        d.style.padding='8px';
+        d.style.borderRadius='8px';
+        d.style.cursor='pointer';
+        if(ln.is_instrumental){ d.style.border='1px solid #7c3aed'; d.style.backgroundColor='#1e1b4b'; }
+        if(selectedLine===ln) d.style.backgroundColor='#1e293b';
+
+        const row=document.createElement('div');
+        row.className='row';
+        const num=document.createElement('span');
+        num.textContent=(ln.is_instrumental?'♪ ':'#')+ln.line_num;
+        num.className='hl';
+        const t1=document.createElement('input');
+        t1.type='number';
+        t1.step='0.01';
+        t1.style.width='70px';
+        t1.value=ln.start_time.toFixed(2);
+        t1.addEventListener('change',()=>{ ln.start_time=parseFloat(t1.value)||0; if(selectedLine===ln) updateHintForCurrentLine(); });
+        const arrow=document.createElement('span');
+        arrow.textContent='→';
+        const t2=document.createElement('input');
+        t2.type='number';
+        t2.step='0.01';
+        t2.style.width='70px';
+        t2.value=ln.end_time.toFixed(2);
+        t2.addEventListener('change',()=>{ ln.end_time=parseFloat(t2.value)||0; if(selectedLine===ln) updateHintForCurrentLine(); });
+        const txt=document.createElement('input');
+        txt.type='text';
+        txt.value=ln.text;
+        if(ln.is_instrumental) txt.title='自动补全的纯音乐卡点段，可编辑名称或手动调整检索词';
+        txt.style.flex='1';
+        txt.style.minWidth='150px';
+        txt.addEventListener('change',()=>{ ln.text=txt.value; });
+        txt.addEventListener('focus',(e)=>{ e.stopPropagation(); if(selectedLine!==ln) setSelectedLine(ln); });
+        txt.addEventListener('mousedown',(e)=>e.stopPropagation());
+        txt.addEventListener('click',(e)=>e.stopPropagation());
+        const inp=document.createElement('input');
+        inp.type='number';
+        inp.value=k.value;
+        inp.style.width='60px';
+        inp.title='Top K';
+        inp.addEventListener('focus',(e)=>{ e.stopPropagation(); if(selectedLine!==ln) setSelectedLine(ln); });
+        inp.addEventListener('mousedown',(e)=>e.stopPropagation());
+        inp.addEventListener('click',(e)=>e.stopPropagation());
+        const bt=document.createElement('button');
+        bt.textContent='匹配';
+        bt.className='btn';
+        const add=document.createElement('button');
+        add.textContent='+';
+        add.className='btn';
+        add.style.padding='4px 10px';
+        add.title='在此行后插入新片段';
+        const del=document.createElement('button');
+        del.textContent='x';
+        del.className='btn warn';
+        del.style.padding='4px 10px';
+        del.title='删除此行';
+
+        row.appendChild(num);
+        row.appendChild(t1);
+        row.appendChild(arrow);
+        row.appendChild(t2);
+        row.appendChild(txt);
+        row.appendChild(inp);
+        row.appendChild(bt);
+        row.appendChild(add);
+        row.appendChild(del);
+        d.appendChild(row);
+
+        const qDiv=document.createElement('div');
+        qDiv.className='muted';
+        qDiv.style.marginTop='6px';
+        qDiv.style.display='flex';
+        qDiv.style.alignItems='center';
+        qDiv.style.gap='8px';
+        
+        const qPrefix=document.createElement('span');
+        qPrefix.textContent='检索词: ';
+        
+        const qInput=document.createElement('input');
+        qInput.type='text';
+        qInput.style.flex='1';
+        qInput.style.padding='4px 8px';
+        qInput.style.fontSize='12px';
+        qInput.style.height='24px';
+        
+        const mData=getMatchEntry(ln.line_num);
+        qInput.value=mData && mData.query ? mData.query : '';
+        qInput.placeholder='尚未生成匹配结果';
+        qInput.addEventListener('focus',(e)=>{ e.stopPropagation(); if(selectedLine!==ln) setSelectedLine(ln); });
+        qInput.addEventListener('mousedown',(e)=>e.stopPropagation());
+        qInput.addEventListener('click',(e)=>e.stopPropagation());
+        qInput.addEventListener('keydown',(e)=>{
+          if(e.key==='Enter'){
+            e.preventDefault();
+            manualBtn.click();
+          }
+        });
+        
+        const manualBtn=document.createElement('button');
+        manualBtn.textContent='手动匹配';
+        manualBtn.className='btn secondary';
+        manualBtn.style.padding='2px 8px';
+        manualBtn.style.fontSize='11px';
+        manualBtn.style.height='24px';
+
+        manualBtn.addEventListener('click',async(e)=>{
+          e.stopPropagation();
+          if(selectedLine!==ln) setSelectedLine(ln);
+          const val = qInput.value.trim();
+          if(!val) return alert('请输入检索词');
+          
+          st.textContent='手动匹配中...';
+          const fd=new FormData();
+          fd.append('dir',dir.value);
+          fd.append('k',inp.value);
+          fd.append('text',ln.text);
+          fd.append('query',val);
+          fd.append('exclude_json',JSON.stringify(getUsed()));
+          fd.append('sources_json',JSON.stringify(selectedSources));
+          fd.append('lines_json',JSON.stringify(lines));
+          try{
+            const res=await fetchJson('/api/embedding/match_line',{method:'POST',body:fd});
+            matches[String(ln.line_num)]=res;
+            debugData=res.raw_data || debugData;
+            renderList();
+            renderSelectedPreview();
+            st.textContent='手动匹配完成';
+          }catch(err){
+            st.textContent=err.message;
+          }
+        });
+
+        qDiv.appendChild(qPrefix);
+        qDiv.appendChild(qInput);
+        qDiv.appendChild(manualBtn);
+        d.appendChild(qDiv);
+
+        d.addEventListener('click',()=>{ if(selectedLine!==ln) setSelectedLine(ln); });
+        [t1,t2].forEach(el=>{
+          el.addEventListener('focus',(e)=>{ e.stopPropagation(); if(selectedLine!==ln) setSelectedLine(ln); });
+          el.addEventListener('mousedown',(e)=>e.stopPropagation());
+          el.addEventListener('click',(e)=>e.stopPropagation());
+        });
+
+        bt.addEventListener('click',async(e)=>{
+          e.stopPropagation();
+          if(selectedLine!==ln) setSelectedLine(ln);
+          st.textContent='单句 AI 匹配中...';
+          const fd=new FormData();
+          fd.append('dir',dir.value);
+          fd.append('k',inp.value);
+          fd.append('text',ln.text);
+          fd.append('exclude_json',JSON.stringify(getUsed()));
+          fd.append('sources_json',JSON.stringify(selectedSources));
+          fd.append('lines_json',JSON.stringify(lines));
+          try{
+            const res=await fetchJson('/api/embedding/match_line',{method:'POST',body:fd});
+            matches[String(ln.line_num)]=res;
+            debugData=res.raw_data || debugData;
+            renderList();
+            renderSelectedPreview();
+            st.textContent='单句匹配完成';
+          }catch(err){
+            st.textContent=err.message;
+          }
+        });
+        add.addEventListener('click',(e)=>{ e.stopPropagation(); setSelectedLine(ln); insertLine(idx+1); });
+        del.addEventListener('click',(e)=>{
+          e.stopPropagation();
+          lines.splice(idx,1);
+          delete matches[String(ln.line_num)];
+          delete selections[String(ln.line_num)];
+          if(selectedLine===ln) selectedLine=lines[0]||null;
+          renderList();
+          renderSelectedPreview();
+          updateComposeState();
+        });
+
+        list.appendChild(d);
+      });
+    }
+    function renderSearch(items){
+      searchThumbs.innerHTML='';
+      if(!items.length){
+        const empty=document.createElement('div');
+        empty.className='empty';
+        empty.textContent='暂无检索结果';
+        searchThumbs.appendChild(empty);
+        return;
+      }
+      const frag=document.createDocumentFragment();
+      items.slice(0,50).forEach(it=>{
+        const c=document.createElement('div');
+        c.className='thumb';
+        const v=document.createElement('video');
+        v.src=it.url;
+        v.controls=true;
+        v.preload='metadata';
+        const nm=document.createElement('div');
+        nm.textContent=it.name||'';
+        nm.style.marginTop='8px';
+        const ck=document.createElement('input');
+        ck.type='checkbox';
+        ck.checked=searchSelected.includes(it.path);
+        ck.addEventListener('change',()=>{
+          if(ck.checked){
+            if(!searchSelected.includes(it.path)) searchSelected.push(it.path);
+          }else{
+            searchSelected=searchSelected.filter(path=>path!==it.path);
+          }
+        });
+        c.appendChild(v);
+        c.appendChild(nm);
+        c.appendChild(ck);
+        frag.appendChild(c);
+      });
+      searchThumbs.appendChild(frag);
+      if(items.length>50){
+        const more=document.createElement('div');
+        more.className='muted';
+        more.textContent=`还有 ${items.length-50} 个结果未显示`;
+        searchThumbs.appendChild(more);
+      }
+    }
+    function doSearch(){
+      const q=(search.value||'').trim().toLowerCase();
+      searchSelected=[];
+      if(!q){
+        searchStatus.textContent='请输入检索词';
+        renderSearch([]);
+        return;
+      }
+      const arr=(videos||[]).filter(it=>{
+        const txt=((it.name||'')+' '+(it.description||'')).toLowerCase();
+        return txt.includes(q);
+      });
+      searchStatus.textContent=`找到 ${arr.length} 个视频`;
+      renderSearch(arr);
+    }
+    function updateComposeState(){
+      const ready=lines.length>0 && videos.length>0 && Object.values(selections).some(arr=>Array.isArray(arr) && arr.length>0);
+      compose.disabled=!ready;
+    }
+
+    btnSearch.addEventListener('click',doSearch);
+    btnAdd.addEventListener('click',()=>{
+      if(!selectedLine){
+        searchStatus.textContent='请先选择左侧某句歌词';
+        return;
+      }
+      const curLineNum=selectedLine.line_num;
+      const arr=[...getSelectedItems(curLineNum)];
+      searchSelected.forEach(path=>{
+        if(!arr.includes(path)) arr.push(path);
+      });
+      setSelectedItems(curLineNum,arr);
+
+      let entry=getMatchEntry(curLineNum);
+      if(!entry || Array.isArray(entry)){
+        entry={items:normalizeItems(entry),query:''};
+      }
+      const existing=new Map((entry.items||[]).map(item=>[item.path,true]));
+      const addItems=(videos||[]).filter(it=>searchSelected.includes(it.path)).map(it=>({path:it.path,name:it.name,score:0.0,url:it.url}));
+      addItems.forEach(item=>{
+        if(!existing.has(item.path)) entry.items.push(item);
+      });
+      matches[String(curLineNum)]=entry;
+      searchSelected=[];
+      renderSearch([]);
+      renderSelectedPreview();
+      renderList();
+      updateComposeState();
+      searchStatus.textContent='已添加到当前匹配预览';
+    });
+
+    btnLoadSources.addEventListener('click',async()=>{
+      if(!dir.value){
+        st.textContent='请输入根目录路径';
+        return;
+      }
+      st.textContent='正在加载素材源...';
+      try{
+        const fd=new FormData();
+        fd.append('dir',dir.value);
+        const json=await fetchJson('/api/embedding/list_sources',{method:'POST',body:fd});
+        availableSources=json.sources||[];
+        selectedSources=[...availableSources];
+        draftSelectedSources=[...availableSources];
+        updateSourceSummary();
+        st.textContent=availableSources.length ? '素材源加载完成' : '该目录下没有可选素材源';
+      }catch(err){
+        availableSources=[];
+        selectedSources=[];
+        draftSelectedSources=[];
+        updateSourceSummary();
+        st.textContent=err.message;
+      }
+    });
+
+    btnCheckAi.addEventListener('click',async()=>{
+      st.textContent='正在检测 AI...';
+      try{
+        const res=await checkAi();
+        debugData=res.raw_data||null;
+        selectedLine=null;
+        renderSelectedPreview();
+        const queryTexts=Object.values(res.queries||{}).map(item=>`[${item.type}] ${item.keyword}`);
+        st.textContent=queryTexts.length ? `AI 检测成功：${queryTexts.join(' | ')}` : (res.message || 'AI 检测成功');
+      }catch(err){
+        debugData={
+          lyrics_text:'',
+          analyze_lines:{raw_content:'',parsed_results:[],error:err.message},
+          line_debug:[],
+        };
+        selectedLine=null;
+        renderSelectedPreview();
+        st.textContent='AI 检测失败：' + err.message;
+      }
+    });
+
+    preview.addEventListener('click',async()=>{
+      if(!j.files[0]){
+        st.textContent='请上传歌词 JSON';
+        return;
+      }
+      if(!dir.value){
+        st.textContent='请输入视频库目录路径';
+        return;
+      }
+      if(availableSources.length && selectedSources.length===0){
+        if(!confirm('当前未选择任何素材源，将不会匹配到视频。是否继续？')) return;
+      }
+      st.textContent='准备中...';
+      done.textContent='';
+      prog.textContent='';
+      matches={};
+      selections={};
+      searchSelected=[];
+      debugData=null;
+      selectedLine=null;
+      renderList();
+      renderSelectedPreview();
+      try{
+        const miRes=await window.AppApi.request('/api/embedding/model');
+        if(miRes.ok){
+          const miJson=await miRes.json();
+          mi.textContent=`标签模型：${miJson.name} @ ${miJson.device}`;
+        }
+        st.textContent='正在解析歌词 JSON...';
+        const lyricRes=await uploadLyrics(j.files[0]);
+        lines=lyricRes.lines||[];
+        if(!lines.length) throw new Error('歌词 JSON 中没有可用歌词行');
+
+        st.textContent='正在加载素材视频...';
+        const videoRes=await listVideos(dir.value);
+        videos=videoRes.items||[];
+        primeDurationCache(videos);
+        if(!videos.length) throw new Error('未找到可用视频素材');
+
+        st.textContent='正在进行 AI 匹配...';
+        const matchRes=await matchAll(dir.value,k.value);
+        matches=matchRes.matches||{};
+        debugData=matchRes.raw_data||null;
+        selectedLine=lines[0]||null;
+        renderList();
+        renderSelectedPreview();
+        updateComposeState();
+        st.textContent='匹配完成';
+      }catch(err){
+        lines=[];
+        videos=[];
+        matches={};
+        debugData=null;
+        selectedLine=null;
+        renderList();
+        renderSelectedPreview();
+        updateComposeState();
+        st.textContent=err.message;
+      }
+    });
+
+    compose.addEventListener('click',async()=>{
+      if(compose.disabled) return;
+      prog.textContent='校验中...';
+      prog.className='status';
+      for(const ln of lines){
+        const need=Math.max(0.1,ln.end_time-ln.start_time);
+        const arr=getSelectedItems(ln.line_num);
+        if(arr.length===0){
+          alert(`第 ${ln.line_num} 行 "${ln.text}" 未选择素材，无法拼接。`);
+          prog.textContent='校验失败';
+          prog.className='status err';
+          return;
+        }
+        const results=await Promise.all(arr.map(path=>getDuration(path)));
+        const totalSrc=results.reduce((acc,val)=>acc+val,0);
+        const ratio=totalSrc/need;
+        if(ratio<0.75){
+          const maxDur=totalSrc/0.75;
+          alert(`第 ${ln.line_num} 行 "${ln.text}" 时长不足 (需 ${need.toFixed(2)}s, 最大可达 ${maxDur.toFixed(2)}s)，无法拼接。请添加更多视频。`);
+          prog.textContent='校验失败';
+          prog.className='status err';
+          return;
+        }
+      }
+      prog.textContent='拼接中...';
+      try{
+        const fd=new FormData();
+        fd.append('selections_json',JSON.stringify(selections));
+        fd.append('lines_json',JSON.stringify(lines));
+        const res=await fetchJson('/api/embedding/compose',{method:'POST',body:fd});
+        const links = [];
+        links.push(`<a href='${res.url}' target='_blank'>下载视频</a>`);
+        if(res.log_url) links.push(`<a href='${res.log_url}' target='_blank'>下载拼接日志</a>`);
+        done.innerHTML=`完成 ${links.join(' | ')}`;
+        prog.textContent='';
+      }catch(err){
+        done.textContent=err.message;
+        prog.textContent='';
+      }
+    });
+
+    renderList();
+    renderSelectedPreview();
+    updateSourceSummary();
+    renderSearch([]);
+    debugDetails.open=true;
+    </script>
+    </div></body></html>

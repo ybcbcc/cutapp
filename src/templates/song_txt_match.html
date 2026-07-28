@@ -1,0 +1,207 @@
+<!doctype html><html><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>歌曲文本对齐</title>
+<style>
+body{font-family:system-ui;background:#0b1020;color:#f8fafc;margin:0}
+.w{max-width:880px;margin:0 auto;padding:24px}
+.card{background:#12182d;border:1px solid #1f273d;border-radius:10px;padding:16px}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.btn{background:#0f766e;color:#fff;border:none;border-radius:8px;padding:10px 16px;cursor:pointer}
+input[type=file]{display:none}
+input,textarea{flex:1;padding:10px;border-radius:8px;border:1px solid #263354;background:#0f172a;color:#f8fafc}
+pre{white-space:pre-wrap;max-height:360px;overflow:auto;background:#0f172a;padding:10px;border-radius:10px}
+.list{max-height:420px;overflow:auto;background:#0f172a;border-radius:10px;padding:10px}
+.item{display:flex;gap:8px;align-items:center;margin:6px 0}
+.num{color:#93c5fd}
+.status{color:#94a3b8;margin-top:8px}
+.settings{margin-top:12px;padding:10px;border:1px solid #263354;border-radius:8px;background:#0f172a}
+.settings label{display:flex;align-items:center;gap:6px;color:#cbd5e1}
+.settings input[type=number]{flex:0 0 72px}
+.hint{font-size:13px;color:#94a3b8;margin-top:8px;line-height:1.5}
+.item.instrumental{padding:6px;border:1px solid #7c3aed;background:#1e1b4b;border-radius:8px}
+.remote-card{margin-bottom:12px;border-color:#155e75;background:linear-gradient(135deg,#12182d,#10233a)}
+.remote-card h2{margin-top:0;color:#7dd3fc}
+.remote-card input,.remote-card select{min-width:150px;padding:10px;border-radius:8px;border:1px solid #263354;background:#0f172a;color:#f8fafc}
+.remote-card select{flex:0 0 150px}
+.candidates{display:grid;gap:8px;margin-top:12px;max-height:300px;overflow:auto}
+.candidate{display:flex;gap:10px;align-items:center;padding:10px;border:1px solid #334155;border-radius:8px;background:#0f172a;cursor:pointer}
+.candidate.selected{border-color:#38bdf8;background:#0c2a3d}
+.candidate-main{flex:1}
+.candidate-title{font-weight:700;color:#e0f2fe}
+.candidate-meta{font-size:13px;color:#94a3b8;margin-top:3px}
+.notice{font-size:12px;color:#94a3b8;line-height:1.45;margin-top:10px}
+.download-links{display:flex;gap:12px;flex-wrap:wrap;margin-top:10px}
+.download-links a{color:#7dd3fc}
+</style></head><body><div class="w">
+<h1>歌曲文本对齐</h1>
+<div class="card remote-card">
+  <h2>在线获取歌曲与 LRC</h2>
+  <div class="row">
+    <input id="remoteQuery" type="text" placeholder="歌曲名，例如：童年"/>
+    <input id="remoteArtist" type="text" placeholder="歌手名（建议填写）"/>
+    <select id="remoteSource">
+      <option value="auto">自动搜索多平台</option>
+      <option value="netease">网易云音乐</option>
+      <option value="qq">QQ音乐</option>
+      <option value="kugou">酷狗音乐</option>
+      <option value="kuwo">酷我音乐</option>
+    </select>
+    <button id="remoteSearch" class="btn" style="background:#0369a1">搜索候选</button>
+    <button id="remoteDownloadAlign" class="btn" disabled>下载并对齐</button>
+    <label><input id="remoteOverwrite" type="checkbox"/>覆盖已有下载</label>
+  </div>
+  <div id="remoteStatus" class="status">输入歌曲名后搜索；默认自动选中排序最靠前的候选。</div>
+  <div id="remoteCandidates" class="candidates"></div>
+  <div id="remoteDownloads" class="download-links"></div>
+  <div class="notice">请仅获取你有权使用的歌曲和歌词。远端结果来自公开搜索页，音频与歌词版权归相应音乐平台及权利人所有。</div>
+</div>
+<div class="card">
+  <h2>本地文件对齐</h2>
+  <div class="row">
+    <label class="btn" for="w">选择音频WAV</label><input id="w" type="file" accept="audio/wav"/>
+    <label class="btn" for="m" style="background:#0ea5e9">选择音频MP3</label><input id="m" type="file" accept="audio/mpeg"/>
+    <label class="btn" for="t" style="background:#0891b2">选择歌词TXT/LRC(可选)</label><input id="t" type="file" accept=".txt,.lrc"/>
+    <div style="display:flex;align-items:center;gap:6px">
+      <input id="exp" type="checkbox"/><label for="exp">导出JSON文件</label>
+    </div>
+    <button id="go" class="btn" disabled>开始对齐</button>
+    <div id="s" class="status">等待文件...</div>
+  </div>
+  <div class="row settings">
+    <label><input id="fill" type="checkbox" checked/>自动补全前奏/间奏/尾奏</label>
+    <label>最短空白秒数 <input id="minGap" type="number" min="0.5" step="0.5" value="2.0"/></label>
+    <label>每段拍数 <input id="beatsPerSegment" type="number" min="1" max="16" step="1" value="4"/></label>
+    <label><input id="includeOutro" type="checkbox" checked/>补全尾奏</label>
+  </div>
+  <div class="hint">歌词未覆盖区间达到阈值后，会按检测到的节拍每 4 拍生成一个纯音乐卡点段；检测不到节拍时按固定 2 秒补全。</div>
+  <div class="row" style="margin-top:8px">
+    <textarea id="lyr" placeholder="或在此粘贴歌词文本，一行一句" rows="6"></textarea>
+  </div>
+</div>
+<div class="card" style="margin-top:12px">
+  <h2>结果</h2>
+  <div id="list" class="list"></div>
+  <pre id="raw"></pre>
+</div>
+<script src="/static/api_client.js"></script>
+<script>
+const w=document.getElementById('w'),m=document.getElementById('m'),t=document.getElementById('t'),exp=document.getElementById('exp'),fill=document.getElementById('fill'),minGap=document.getElementById('minGap'),beatsPerSegment=document.getElementById('beatsPerSegment'),includeOutro=document.getElementById('includeOutro'),go=document.getElementById('go'),s=document.getElementById('s'),lyr=document.getElementById('lyr'),list=document.getElementById('list'),raw=document.getElementById('raw');
+const remoteQuery=document.getElementById('remoteQuery'),remoteArtist=document.getElementById('remoteArtist'),remoteSource=document.getElementById('remoteSource'),remoteSearch=document.getElementById('remoteSearch'),remoteDownloadAlign=document.getElementById('remoteDownloadAlign'),remoteOverwrite=document.getElementById('remoteOverwrite'),remoteStatus=document.getElementById('remoteStatus'),remoteCandidates=document.getElementById('remoteCandidates'),remoteDownloads=document.getElementById('remoteDownloads');
+let wavFile=null,mp3File=null,txtFile=null,selectedRemote=null;
+w.addEventListener('change',e=>{ if(e.target.files[0]){ wavFile=e.target.files[0]; s.textContent=wavFile.name; go.disabled=false; } });
+t.addEventListener('change',e=>{ if(e.target.files[0]){ txtFile=e.target.files[0]; } });
+m.addEventListener('change',e=>{ if(e.target.files[0]){ mp3File=e.target.files[0]; s.textContent=mp3File.name; go.disabled=false; } });
+function setRemoteSelection(item,element){
+  selectedRemote=item;
+  remoteCandidates.querySelectorAll('.candidate').forEach(node=>node.classList.remove('selected'));
+  if(element) element.classList.add('selected');
+  remoteDownloadAlign.disabled=!item;
+}
+function renderRemoteCandidates(items){
+  remoteCandidates.innerHTML='';
+  selectedRemote=null;
+  remoteDownloadAlign.disabled=true;
+  const frag=document.createDocumentFragment();
+  items.forEach((item,index)=>{
+    const row=document.createElement('div'); row.className='candidate';
+    const radio=document.createElement('input'); radio.type='radio'; radio.name='remoteCandidate'; radio.checked=index===0;
+    const main=document.createElement('div'); main.className='candidate-main';
+    const title=document.createElement('div'); title.className='candidate-title'; title.textContent=item.name+' - '+item.artist;
+    const meta=document.createElement('div'); meta.className='candidate-meta'; meta.textContent=item.source_label+' · ID '+item.song_id;
+    main.appendChild(title); main.appendChild(meta); row.appendChild(radio); row.appendChild(main);
+    row.addEventListener('click',()=>{ radio.checked=true; setRemoteSelection(item,row); });
+    frag.appendChild(row);
+    if(index===0) setTimeout(()=>setRemoteSelection(item,row),0);
+  });
+  remoteCandidates.appendChild(frag);
+}
+function renderDownloadLinks(download){
+  remoteDownloads.innerHTML='';
+  [['MP3',download.mp3_url],['LRC',download.lrc_url],['时间轴 JSON',download.timeline_url]].forEach(pair=>{
+    if(!pair[1]) return;
+    const a=document.createElement('a'); a.href=pair[1]; a.target='_blank'; a.textContent='下载 '+pair[0];
+    remoteDownloads.appendChild(a);
+  });
+}
+async function readApiJson(response){
+  const text=await response.text();
+  let payload=null;
+  try{ payload=JSON.parse(text); }catch(e){ throw new Error(text||'服务返回了非 JSON 内容'); }
+  if(!response.ok) throw new Error(payload.error||'请求失败');
+  return payload;
+}
+function appendAlignmentSettings(fd){
+  fd.append('fill_instrumental',fill.checked?'true':'false');
+  fd.append('min_gap_seconds',minGap.value||'2.0');
+  fd.append('beats_per_segment',beatsPerSegment.value||'4');
+  fd.append('include_outro',includeOutro.checked?'true':'false');
+}
+function renderLines(arr){
+  list.innerHTML='';
+  const frag=document.createDocumentFragment();
+  arr.forEach(it=>{
+    const d=document.createElement('div'); d.className='item'+(it.is_instrumental?' instrumental':'');
+    const num=document.createElement('span'); num.className='num'; num.textContent=(it.is_instrumental?'♪ ':'#')+it.line_num;
+    if(it.is_instrumental) d.title='纯音乐卡点段；'+(it.beat_count||0)+' 个检测节拍；BPM '+(it.bpm||0);
+    const st=document.createElement('input'); st.type='number'; st.step='0.01'; st.style.width='80px'; st.value=(it.start_time||0).toFixed(2);
+    const arrow=document.createElement('span'); arrow.textContent='→';
+    const en=document.createElement('input'); en.type='number'; en.step='0.01'; en.style.width='80px'; en.value=(it.end_time||0).toFixed(2);
+    const tx=document.createElement('input'); tx.type='text'; tx.value=it.text||''; tx.style.flex='1';
+    d.appendChild(num); d.appendChild(st); d.appendChild(arrow); d.appendChild(en); d.appendChild(tx);
+    frag.appendChild(d);
+  });
+  list.appendChild(frag);
+}
+remoteSearch.addEventListener('click',async()=>{
+  const query=remoteQuery.value.trim();
+  if(!query){ remoteStatus.textContent='请输入歌曲名'; return; }
+  remoteStatus.textContent='正在搜索多个音乐源，请稍候...';
+  remoteCandidates.innerHTML=''; remoteDownloads.innerHTML=''; selectedRemote=null; remoteDownloadAlign.disabled=true;
+  const fd=new FormData(); fd.append('query',query); fd.append('artist',remoteArtist.value.trim()); fd.append('source',remoteSource.value); fd.append('limit','20');
+  try{
+    const response=await window.AppApi.request('/api/song/search',{method:'POST',body:fd});
+    const payload=await readApiJson(response);
+    const items=payload.items||[];
+    renderRemoteCandidates(items);
+    remoteStatus.textContent=items.length?'找到 '+items.length+' 个候选，已默认选择第一项':'没有找到候选'+((payload.errors||[]).length?'：'+payload.errors.join('；'):'');
+  }catch(error){ remoteStatus.textContent='搜索失败：'+error.message; }
+});
+remoteQuery.addEventListener('keydown',event=>{ if(event.key==='Enter'){ event.preventDefault(); remoteSearch.click(); } });
+remoteArtist.addEventListener('keydown',event=>{ if(event.key==='Enter'){ event.preventDefault(); remoteSearch.click(); } });
+remoteDownloadAlign.addEventListener('click',async()=>{
+  if(!selectedRemote){ remoteStatus.textContent='请先选择候选歌曲'; return; }
+  remoteDownloadAlign.disabled=true; remoteSearch.disabled=true; remoteStatus.textContent='正在下载 MP3/LRC 并生成歌词时间轴...';
+  const fd=new FormData();
+  fd.append('query',selectedRemote.name); fd.append('artist',selectedRemote.artist); fd.append('source',selectedRemote.source); fd.append('song_id',selectedRemote.song_id); fd.append('overwrite',remoteOverwrite.checked?'true':'false'); appendAlignmentSettings(fd);
+  try{
+    const response=await window.AppApi.request('/api/song/download_align',{method:'POST',body:fd});
+    const payload=await readApiJson(response);
+    renderLines(payload.lines||[]); raw.textContent=JSON.stringify(payload,null,2); renderDownloadLinks(payload.download||{});
+    const coverage=payload.coverage||{},download=payload.download||{};
+    remoteStatus.textContent=(download.reused?'已复用本地下载并完成对齐':'下载并对齐完成')+'：补全 '+(coverage.generated_segments||0)+' 个纯音乐卡点段';
+  }catch(error){ remoteStatus.textContent='下载或对齐失败：'+error.message; }
+  finally{ remoteDownloadAlign.disabled=!selectedRemote; remoteSearch.disabled=false; }
+});
+go.addEventListener('click',async()=>{
+  if(!wavFile && !mp3File && !lyr.value.trim() && !txtFile){ s.textContent='请提供音频或歌词'; return; }
+  const fd=new FormData();
+  if(wavFile) fd.append('wav', wavFile);
+  if(mp3File) fd.append('mp3', mp3File);
+  if(txtFile) fd.append('txt', txtFile);
+  if(lyr.value.trim()) fd.append('lyrics', lyr.value.trim());
+  if(exp.checked) fd.append('export', 'true');
+  appendAlignmentSettings(fd);
+  s.textContent='上传中...';
+  try{
+    const r=await window.AppApi.request('/api/song/align',{method:'POST',body:fd});
+    const text=await r.text();
+    let j=null; try{ j=JSON.parse(text); }catch(e){ raw.textContent=text; s.textContent='返回非JSON'; return; }
+    if(!r.ok){ s.textContent='失败: '+(j.error||'未知错误'); raw.textContent=JSON.stringify(j,null,2); return; }
+    const coverage=j.coverage||{};
+    s.textContent='完成：发现 '+(coverage.gap_count||0)+' 段歌词空白，生成 '+(coverage.generated_segments||0)+' 个卡点段'+(coverage.bpm?'，BPM '+coverage.bpm:'');
+    const lines=j.lines||[];
+    renderLines(lines);
+    raw.textContent=JSON.stringify(j,null,2);
+    if(j.url){ const a=document.createElement('a'); a.href=j.url; a.textContent='下载对齐JSON'; a.style.color='#93c5fd'; a.style.display='inline-block'; a.style.marginTop='8px'; raw.parentElement.appendChild(a); }
+  }catch(e){ s.textContent='网络错误: '+e.message; }
+});
+</script>
+</div></body></html>

@@ -1,0 +1,12 @@
+{
+  "analysis_output_dir": "../../.runtime/library-move/analysis-json",
+  "index_dir": "../../.runtime/library-move/indexes",
+  "summary_path": "../../.runtime/library-move/move-and-update-summary.json",
+  "categories": [
+    {
+      "name": "example-category",
+      "source_root": "../../.runtime/example-input/example-category",
+      "target_root": "../../.runtime/example-library/example-category"
+    }
+  ]
+}

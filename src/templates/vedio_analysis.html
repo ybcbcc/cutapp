@@ -1,0 +1,194 @@
+    <!doctype html>
+    <html>
+    <head>
+        <meta charset="utf-8"/>
+        <meta name="viewport" content="width=device-width, initial-scale=1"/>
+        <title>视频内容分析</title>
+        <style>
+            body { font-family: system-ui; background: #0b1020; color: #f8fafc; margin: 0; }
+            .w { max-width: 880px; margin: 0 auto; padding: 24px; }
+            .c { background: #12182d; border: 1px solid #1f273d; border-radius: 10px; padding: 16px; }
+            .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+            .btn { background: #0f766e; color: #fff; border: none; border-radius: 8px; padding: 10px 16px; cursor: pointer; }
+            input[type=file] { display: none; }
+            input[type=text] { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #263354; background: #0f172a; color: #f8fafc; }
+            pre { white-space: pre-wrap; max-height: 360px; overflow: auto; background: #0f172a; padding: 10px; border-radius: 10px; }
+        </style>
+    </head>
+    <body>
+        <div class="w">
+            <h1>视频内容分析</h1>
+            
+            <div class="c">
+                <div class="row">
+                    <label class="btn" for="v">选择视频</label>
+                    <input id="v" type="file" accept="video/mp4,video/x-msvideo,video/quicktime"/>
+                </div>
+                <div class="row" style="margin-top:8px">
+                    <input id="iv" type="text" placeholder="抽帧间隔(秒)，默认1"/>
+                    <div style="display: flex; align-items: center; gap: 4px; color: #94a3b8; margin-left: 12px;">
+                        <input id="vision" type="checkbox"/>
+                        <label for="vision">使用视觉大模型(Vision)直接分析</label>
+                    </div>
+                    <button id="go" class="btn" disabled>分析</button>
+                </div>
+                <div id="s" style="margin-top:8px; color: #94a3b8">等待文件...</div>
+                <pre id="o"></pre>
+            </div>
+
+            <div class="c" style="margin-top:12px">
+                <div class="row">
+                    <input id="dir" type="text" placeholder="选择批量处理的文件夹绝对路径"/>
+                    <button id="batch" class="btn">批量处理</button>
+                </div>
+                <div id="bs" style="margin-top:8px; color: #94a3b8"></div>
+                <pre id="bo"></pre>
+            </div>
+
+            <div class="c" style="margin-top:12px">
+                <div class="row">
+                    <input id="sp" type="text" placeholder="单文件服务器路径绝对地址"/>
+                    <button id="goPath" class="btn">分析并重命名</button>
+                </div>
+                <div id="ps" style="margin-top:8px; color: #94a3b8"></div>
+                <pre id="po"></pre>
+            </div>
+
+            <div class="c" style="margin-top:12px">
+                <h2>数据库更新</h2>
+                <div class="row">
+                    <button id="btnUpdateDb" class="btn" style="background: #0891b2">更新数据库索引</button>
+                </div>
+                <div id="dbStatus" style="margin-top:8px; color: #94a3b8"></div>
+            </div>
+        </div>
+<script src="/static/api_client.js"></script>
+<script>
+            const v = document.getElementById('v'),
+                  iv = document.getElementById('iv'),
+                  vision = document.getElementById('vision'),
+                  go = document.getElementById('go'),
+                  s = document.getElementById('s'),
+                  o = document.getElementById('o');
+            
+            let file = null;
+            
+            v.addEventListener('change', e => {
+                if (e.target.files[0]) {
+                    file = e.target.files[0];
+                    s.textContent = file.name;
+                    go.disabled = false;
+                }
+            });
+
+            go.addEventListener('click', async () => {
+                if (!file) return;
+                const fd = new FormData();
+                fd.append('video', file);
+                if (iv.value) fd.append('interval', iv.value);
+                if (vision.checked) fd.append('use_vision', 'true');
+                
+                s.textContent = '上传中...';
+                let r = await window.AppApi.request('/api/video/analyze', { method: 'POST', body: fd });
+                
+                if (!r.ok) {
+                    o.textContent = await r.text();
+                    return;
+                }
+                
+                let j = await r.json();
+                s.textContent = '完成';
+                o.textContent = JSON.stringify(j, null, 2);
+            });
+
+            const dir = document.getElementById('dir'),
+                  batch = document.getElementById('batch'),
+                  bs = document.getElementById('bs'),
+                  bo = document.getElementById('bo');
+
+            batch.addEventListener('click', async () => {
+                if (!dir.value) {
+                    bs.textContent = '请输入文件夹路径';
+                    return;
+                }
+                bs.textContent = '处理中...';
+                const fd = new FormData();
+                fd.append('dir', dir.value);
+                if (iv.value) fd.append('interval', iv.value);
+                if (vision.checked) fd.append('use_vision', 'true');
+                
+                let r = await window.AppApi.request('/api/video/batch', { method: 'POST', body: fd });
+                
+                if (!r.ok) {
+                    bo.textContent = await r.text();
+                    bs.textContent = '失败';
+                    return;
+                }
+                
+                let j = await r.json();
+                bs.textContent = '完成';
+                bo.textContent = JSON.stringify(j, null, 2);
+            });
+
+            const sp = document.getElementById('sp'),
+                  goPath = document.getElementById('goPath'),
+                  ps = document.getElementById('ps'),
+                  po = document.getElementById('po');
+
+            goPath.addEventListener('click', async () => {
+                if (!sp.value) {
+                    ps.textContent = '请输入视频绝对路径';
+                    return;
+                }
+                ps.textContent = '处理中...';
+                const fd = new FormData();
+                fd.append('path', sp.value);
+                if (iv.value) fd.append('interval', iv.value);
+                if (vision.checked) fd.append('use_vision', 'true');
+                
+                let r = await window.AppApi.request('/api/video/analyze_path', { method: 'POST', body: fd });
+                
+                if (!r.ok) {
+                    po.textContent = await r.text();
+                    ps.textContent = '失败';
+                    return;
+                }
+                
+                let j = await r.json();
+                ps.textContent = '完成';
+                po.textContent = JSON.stringify(j, null, 2);
+            });
+
+            const btnUpdateDb = document.getElementById('btnUpdateDb'),
+                  dbStatus = document.getElementById('dbStatus');
+
+            btnUpdateDb.addEventListener('click', async () => {
+                dbStatus.textContent = '正在更新数据库索引...';
+                btnUpdateDb.disabled = true;
+                try {
+                    const r = await window.AppApi.request('/api/video/update_db', { method: 'POST' });
+                    const text = await r.text();
+                    let j = null;
+                    try {
+                        j = JSON.parse(text);
+                    } catch (e) {
+                        dbStatus.textContent = '更新失败：返回非JSON';
+                        o.textContent = text;
+                        return;
+                    }
+                    if (r.ok) {
+                        dbStatus.textContent = j.message || '更新完成';
+                        o.textContent = JSON.stringify(j, null, 2);
+                    } else {
+                        dbStatus.textContent = '更新失败: ' + (j.error || '未知错误');
+                        o.textContent = JSON.stringify(j, null, 2);
+                    }
+                } catch (e) {
+                    dbStatus.textContent = '网络错误: ' + e.message;
+                } finally {
+                    btnUpdateDb.disabled = false;
+                }
+            });
+        </script>
+    </body>
+    </html>

@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>聚类结果筛选</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+        .container { max-width: 1280px; margin: 0 auto; padding: 24px; }
+        .back-link { display: inline-block; margin-bottom: 16px; color: #93c5fd; text-decoration: none; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+        h1 { margin: 0 0 16px; color: #60a5fa; }
+        h2 { margin: 0 0 12px; color: #cbd5e1; font-size: 18px; }
+        .desc, .muted { color: #94a3b8; }
+        .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+        .field { display: flex; flex-direction: column; gap: 8px; }
+        .field.full { grid-column: 1 / -1; }
+        label { color: #cbd5e1; font-size: 14px; }
+        input, select { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; }
+        button { padding: 10px 18px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; }
+        button.primary { background: #2563eb; color: #fff; }
+        button.secondary { background: #475569; color: #fff; }
+        button.warn { background: #b45309; color: #fff; }
+        button:disabled { opacity: 0.65; cursor: not-allowed; }
+        .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+        .stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+        .stat { background: #0f172a; border-radius: 10px; padding: 14px; }
+        .stat .label { color: #94a3b8; font-size: 13px; }
+        .stat .value { margin-top: 6px; font-size: 22px; font-weight: 700; }
+        .status-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+        .status-chip { background: #0f172a; border: 1px solid #334155; border-radius: 999px; padding: 6px 10px; color: #cbd5e1; }
+        .progress { width: 100%; height: 12px; background: #0f172a; border-radius: 999px; overflow: hidden; border: 1px solid #334155; }
+        .progress-bar { height: 100%; background: linear-gradient(90deg, #2563eb, #10b981); width: 0%; transition: width .2s ease; }
+        .mono { font-family: Consolas, Monaco, monospace; word-break: break-all; }
+        .cluster-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+        .cluster-card { background: #0f172a; border-radius: 10px; padding: 14px; border: 1px solid #334155; }
+        .cluster-card.selected { border-color: #3b82f6; box-shadow: 0 0 0 1px rgba(59, 130, 246, 0.35); }
+        .cluster-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 12px; }
+        .cluster-meta { display: flex; gap: 8px; flex-wrap: wrap; }
+        .tag { display: inline-block; font-size: 12px; color: #cbd5e1; border: 1px solid #334155; border-radius: 999px; padding: 4px 8px; }
+        .preview-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+        .preview-item { background: #111827; border-radius: 8px; padding: 8px; }
+        .preview-item video { width: 100%; max-height: 200px; border-radius: 6px; background: #000; }
+        .preview-name { font-size: 12px; color: #cbd5e1; margin-top: 6px; word-break: break-all; }
+        .log-list { display: grid; gap: 10px; }
+        .log-item { background: #0f172a; border-radius: 8px; padding: 12px; }
+        pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+        @media (max-width: 1000px) {
+            .grid, .stats, .cluster-grid, .preview-grid { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a class="back-link" href="/">← 返回首页</a>
+        <h1>聚类结果筛选</h1>
+
+        <div class="card">
+            <h2>说明</h2>
+            <p class="desc">本模块用于在聚类完成后按整类做保留或废弃决策。执行废弃处理时，会将目标聚类中的视频移动到废弃目录，并尝试同步更新 `outputs/video` 中分析 JSON 的 `file_path` 以及坏样本 `metadata.json` 中的 `video_path`。</p>
+        </div>
+
+        <div class="card">
+            <h2>目录与模式</h2>
+            <div class="grid">
+                <div class="field full">
+                    <label for="clusterDir">聚类结果目录</label>
+                    <input id="clusterDir" type="text" placeholder="例如：E:\Videos\cluster_output\2026-05-31_16-20-00">
+                </div>
+                <div class="field full">
+                    <label for="trashDir">废弃目录根目录</label>
+                    <input id="trashDir" type="text" placeholder="例如：E:\Videos\trash_clusters">
+                </div>
+                <div class="field">
+                    <label for="modeSelect">执行模式</label>
+                    <select id="modeSelect">
+                        <option value="keep_selected" selected>保留选中聚类，未选中移入废弃目录</option>
+                        <option value="discard_selected">废弃选中聚类，选中项移入废弃目录</option>
+                    </select>
+                </div>
+                <div class="field">
+                    <label for="previewLimit">每类预览数量</label>
+                    <input id="previewLimit" type="number" min="1" max="12" value="6">
+                </div>
+            </div>
+            <div class="actions">
+                <button id="loadBtn" class="secondary">加载聚类结果</button>
+                <button id="selectAllBtn" class="secondary">全选</button>
+                <button id="clearSelectionBtn" class="secondary">全不选</button>
+                <button id="invertSelectionBtn" class="secondary">反选</button>
+                <button id="applyBtn" class="warn">开始执行废弃处理</button>
+            </div>
+            <div id="message" class="desc" style="margin-top: 12px;"></div>
+        </div>
+
+        <div class="card">
+            <h2>当前统计</h2>
+            <div class="stats">
+                <div class="stat"><div class="label">聚类数</div><div id="clusterCount" class="value">0</div></div>
+                <div class="stat"><div class="label">视频总数</div><div id="videoCount" class="value">0</div></div>
+                <div class="stat"><div class="label">选中聚类</div><div id="selectedCount" class="value">0</div></div>
+                <div class="stat"><div class="label">待废弃聚类</div><div id="targetClusterCount" class="value">0</div></div>
+                <div class="stat"><div class="label">待废弃视频</div><div id="targetVideoCount" class="value">0</div></div>
+                <div class="stat"><div class="label">任务状态</div><div id="taskStatus" class="value" style="font-size: 16px;">idle</div></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>执行状态</h2>
+            <div class="status-row">
+                <div class="status-chip">任务ID：<span id="taskId" class="mono">-</span></div>
+                <div class="status-chip">阶段：<span id="phaseText">-</span></div>
+                <div class="status-chip">耗时：<span id="durationText">-</span></div>
+                <div class="status-chip">废弃批次：<span id="trashBatchDir" class="mono">-</span></div>
+            </div>
+            <div class="progress">
+                <div id="progressBar" class="progress-bar"></div>
+            </div>
+            <div class="stats" style="margin-top: 16px;">
+                <div class="stat"><div class="label">已处理聚类</div><div id="processedClusters" class="value">0</div></div>
+                <div class="stat"><div class="label">已移动视频</div><div id="movedVideos" class="value">0</div></div>
+                <div class="stat"><div class="label">失败视频</div><div id="failedVideos" class="value">0</div></div>
+                <div class="stat"><div class="label">JSON 更新数</div><div id="jsonUpdates" class="value">0</div></div>
+                <div class="stat"><div class="label">metadata 更新数</div><div id="metadataUpdates" class="value">0</div></div>
+                <div class="stat"><div class="label">结果摘要</div><div id="summaryPath" class="value" style="font-size: 12px; font-weight: 500;">-</div></div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>聚类列表</h2>
+            <div id="clusterGrid" class="cluster-grid">
+                <div class="muted">请先加载聚类结果目录</div>
+            </div>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h2>执行日志</h2>
+                <div id="logList" class="log-list">
+                    <div class="muted">暂无日志</div>
+                </div>
+            </div>
+            <div class="card">
+                <h2>失败摘要</h2>
+                <pre id="failedList" class="muted">暂无失败项</pre>
+            </div>
+        </div>
+    </div>
+<script src="/static/api_client.js"></script>
+<script>
+        const API_BASE = '/cluster-review';
+        const TASK_ID_KEY = 'clusterReviewTaskId';
+        let pollingTimer = null;
+        let currentTaskId = localStorage.getItem(TASK_ID_KEY) || '';
+        let clusterData = [];
+        let selectedClusters = new Set();
+        let previewedClusters = new Set();
+
+        const els = {
+            clusterDir: document.getElementById('clusterDir'),
+            trashDir: document.getElementById('trashDir'),
+            modeSelect: document.getElementById('modeSelect'),
+            previewLimit: document.getElementById('previewLimit'),
+            loadBtn: document.getElementById('loadBtn'),
+            selectAllBtn: document.getElementById('selectAllBtn'),
+            clearSelectionBtn: document.getElementById('clearSelectionBtn'),
+            invertSelectionBtn: document.getElementById('invertSelectionBtn'),
+            applyBtn: document.getElementById('applyBtn'),
+            message: document.getElementById('message'),
+            clusterCount: document.getElementById('clusterCount'),
+            videoCount: document.getElementById('videoCount'),
+            selectedCount: document.getElementById('selectedCount'),
+            targetClusterCount: document.getElementById('targetClusterCount'),
+            targetVideoCount: document.getElementById('targetVideoCount'),
+            taskStatus: document.getElementById('taskStatus'),
+            taskId: document.getElementById('taskId'),
+            phaseText: document.getElementById('phaseText'),
+            durationText: document.getElementById('durationText'),
+            trashBatchDir: document.getElementById('trashBatchDir'),
+            progressBar: document.getElementById('progressBar'),
+            processedClusters: document.getElementById('processedClusters'),
+            movedVideos: document.getElementById('movedVideos'),
+            failedVideos: document.getElementById('failedVideos'),
+            jsonUpdates: document.getElementById('jsonUpdates'),
+            metadataUpdates: document.getElementById('metadataUpdates'),
+            summaryPath: document.getElementById('summaryPath'),
+            clusterGrid: document.getElementById('clusterGrid'),
+            logList: document.getElementById('logList'),
+            failedList: document.getElementById('failedList')
+        };
+
+        function escapeHtml(text) {
+            return String(text)
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;');
+        }
+
+        function setMessage(text, isError = false) {
+            els.message.textContent = text || '';
+            els.message.style.color = isError ? '#f87171' : '#94a3b8';
+        }
+
+        function getMode() {
+            return els.modeSelect.value;
+        }
+
+        function getTargetClusters() {
+            if (getMode() === 'discard_selected') {
+                return clusterData.filter(cluster => selectedClusters.has(cluster.cluster_name));
+            }
+            return clusterData.filter(cluster => !selectedClusters.has(cluster.cluster_name));
+        }
+
+        function updateSelectionStats() {
+            const targetClusters = getTargetClusters();
+            const targetVideos = targetClusters.reduce((sum, cluster) => sum + (cluster.video_count || 0), 0);
+            els.clusterCount.textContent = clusterData.length;
+            els.videoCount.textContent = clusterData.reduce((sum, cluster) => sum + (cluster.video_count || 0), 0);
+            els.selectedCount.textContent = selectedClusters.size;
+            els.targetClusterCount.textContent = targetClusters.length;
+            els.targetVideoCount.textContent = targetVideos;
+        }
+
+        function toggleSelection(clusterName) {
+            if (selectedClusters.has(clusterName)) {
+                selectedClusters.delete(clusterName);
+            } else {
+                selectedClusters.add(clusterName);
+            }
+            renderClusters();
+            updateSelectionStats();
+        }
+
+        function startPreviewPlayback() {
+            els.clusterGrid.querySelectorAll('video[data-autoplay-preview]').forEach(video => {
+                const playPromise = video.play();
+                if (playPromise && typeof playPromise.catch === 'function') {
+                    playPromise.catch(() => {});
+                }
+            });
+        }
+
+        function renderClusters() {
+            if (!clusterData.length) {
+                els.clusterGrid.innerHTML = '<div class="muted">请先加载聚类结果目录</div>';
+                updateSelectionStats();
+                return;
+            }
+
+            els.clusterGrid.innerHTML = clusterData.map(cluster => {
+                const checked = selectedClusters.has(cluster.cluster_name);
+                const isPreviewed = previewedClusters.has(cluster.cluster_name);
+                const previews = isPreviewed
+                    ? (cluster.sample_videos || []).map(videoPath => {
+                        const label = videoPath.split(/[\\\\/]/).pop();
+                        const src = `/api/video?path=${encodeURIComponent(videoPath)}`;
+                        return `
+                            <div class="preview-item">
+                                <video controls muted autoplay loop playsinline preload="metadata" data-autoplay-preview src="${src}"></video>
+                                <div class="preview-name">${escapeHtml(label)}</div>
+                            </div>
+                        `;
+                    }).join('')
+                    : '';
+                const previewAction = isPreviewed
+                    ? `<button type="button" class="secondary" data-hide-preview="${escapeHtml(cluster.cluster_name)}">收起预览</button>`
+                    : `<button type="button" class="secondary" data-show-preview="${escapeHtml(cluster.cluster_name)}">加载预览</button>`;
+                const previewBlock = isPreviewed
+                    ? (previews || '<div class="muted">该聚类下暂无可预览视频</div>')
+                    : `<div class="muted">默认不加载预览，点击“加载预览”后只展开当前聚类的样本视频。</div>`;
+
+                return `
+                    <div class="cluster-card ${checked ? 'selected' : ''}">
+                        <div class="cluster-head">
+                            <label style="display:flex; gap:10px; align-items:center; cursor:pointer;">
+                                <input type="checkbox" ${checked ? 'checked' : ''} data-cluster="${escapeHtml(cluster.cluster_name)}">
+                                <strong>${escapeHtml(cluster.cluster_name)}</strong>
+                            </label>
+                            <div class="cluster-meta">
+                                <span class="tag">视频数：${cluster.video_count}</span>
+                                <span class="tag">${checked ? '已选中' : '未选中'}</span>
+                            </div>
+                        </div>
+                        <div class="actions" style="margin-top: 0; margin-bottom: 12px;">
+                            ${previewAction}
+                        </div>
+                        <div class="preview-grid">
+                            ${previewBlock}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            els.clusterGrid.querySelectorAll('input[type="checkbox"][data-cluster]').forEach(input => {
+                input.addEventListener('change', () => toggleSelection(input.dataset.cluster));
+            });
+            els.clusterGrid.querySelectorAll('button[data-show-preview]').forEach(button => {
+                button.addEventListener('click', () => {
+                    previewedClusters.add(button.dataset.showPreview);
+                    renderClusters();
+                });
+            });
+            els.clusterGrid.querySelectorAll('button[data-hide-preview]').forEach(button => {
+                button.addEventListener('click', () => {
+                    previewedClusters.delete(button.dataset.hidePreview);
+                    renderClusters();
+                });
+            });
+
+            startPreviewPlayback();
+            updateSelectionStats();
+        }
+
+        function renderLogs(logs) {
+            if (!logs || !logs.length) {
+                els.logList.innerHTML = '<div class="muted">暂无日志</div>';
+                return;
+            }
+            els.logList.innerHTML = logs.slice().reverse().map(log => `<div class="log-item mono">${escapeHtml(log)}</div>`).join('');
+        }
+
+        function renderFailedItems(items) {
+            els.failedList.textContent = items && items.length ? JSON.stringify(items, null, 2) : '暂无失败项';
+        }
+
+        function renderTask(task) {
+            els.taskStatus.textContent = task?.status || 'idle';
+            els.taskId.textContent = task?.task_id || '-';
+            els.phaseText.textContent = task?.phase || '-';
+            els.durationText.textContent = task?.duration_seconds ?? '-';
+            els.trashBatchDir.textContent = task?.trash_batch_dir || '-';
+            els.progressBar.style.width = `${task?.progress_percent || 0}%`;
+            els.processedClusters.textContent = task?.processed_clusters ?? 0;
+            els.movedVideos.textContent = task?.moved_videos ?? 0;
+            els.failedVideos.textContent = task?.failed_videos ?? 0;
+            els.jsonUpdates.textContent = task?.json_updates ?? 0;
+            els.metadataUpdates.textContent = task?.metadata_updates ?? 0;
+            els.summaryPath.textContent = [task?.summary_json, task?.failed_json].filter(Boolean).join('\n') || '-';
+            renderLogs(task?.logs || []);
+            renderFailedItems(task?.failed_items || []);
+
+            if (task?.message) {
+                setMessage(task.message, task.status === 'failed');
+            }
+
+            const isRunning = task?.status === 'queued' || task?.status === 'running';
+            els.applyBtn.disabled = isRunning;
+            els.loadBtn.disabled = isRunning;
+        }
+
+        async function loadClusters() {
+            const clusterDir = els.clusterDir.value.trim();
+            const previewLimit = Number(els.previewLimit.value);
+            if (!clusterDir) {
+                setMessage('请输入聚类结果目录', true);
+                return;
+            }
+            if (!Number.isInteger(previewLimit) || previewLimit < 1 || previewLimit > 12) {
+                setMessage('每类预览数量必须在 1 到 12 之间', true);
+                return;
+            }
+
+            setMessage('正在加载聚类结果...');
+            try {
+                const res = await window.AppApi.request(`${API_BASE}/load`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ cluster_dir: clusterDir, preview_limit: previewLimit })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.detail || JSON.stringify(data));
+                }
+                clusterData = data.clusters || [];
+                selectedClusters = new Set();
+                previewedClusters = new Set();
+                renderClusters();
+                setMessage(`加载完成，共识别 ${data.cluster_count} 个聚类，${data.total_videos} 个视频`);
+            } catch (error) {
+                setMessage(`加载失败：${error.message}`, true);
+            }
+        }
+
+        async function applyReview() {
+            const clusterDir = els.clusterDir.value.trim();
+            const trashDir = els.trashDir.value.trim();
+            const mode = getMode();
+
+            if (!clusterDir || !trashDir) {
+                setMessage('请输入聚类结果目录和废弃目录', true);
+                return;
+            }
+            if (!clusterData.length) {
+                setMessage('请先加载聚类结果', true);
+                return;
+            }
+            if (!selectedClusters.size && mode === 'discard_selected') {
+                setMessage('请先勾选至少一个聚类', true);
+                return;
+            }
+
+            const targetClusters = getTargetClusters();
+            if (!targetClusters.length) {
+                setMessage('当前选择不会产生任何需要移动到废弃目录的聚类', true);
+                return;
+            }
+
+            const confirmText = mode === 'discard_selected'
+                ? `确定将选中的 ${targetClusters.length} 个聚类、共 ${targetClusters.reduce((sum, cluster) => sum + cluster.video_count, 0)} 个视频移入废弃目录吗？`
+                : `确定保留选中的 ${selectedClusters.size} 个聚类，并将其余 ${targetClusters.length} 个聚类移入废弃目录吗？`;
+            if (!window.confirm(confirmText)) {
+                return;
+            }
+
+            els.applyBtn.disabled = true;
+            setMessage('正在启动聚类结果筛选任务...');
+
+            try {
+                const res = await window.AppApi.request(`${API_BASE}/apply`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        cluster_dir: clusterDir,
+                        trash_dir: trashDir,
+                        selected_clusters: Array.from(selectedClusters),
+                        mode
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.detail || JSON.stringify(data));
+                }
+                currentTaskId = data.task_id;
+                localStorage.setItem(TASK_ID_KEY, currentTaskId);
+                renderTask(data.status);
+                setMessage(data.message || '任务已启动');
+                startPolling();
+            } catch (error) {
+                els.applyBtn.disabled = false;
+                setMessage(`启动失败：${error.message}`, true);
+            }
+        }
+
+        async function fetchStatus(useResultEndpoint = false) {
+            if (!currentTaskId) {
+                return;
+            }
+            const endpoint = useResultEndpoint ? 'result' : 'status';
+            const res = await window.AppApi.request(`${API_BASE}/${endpoint}?task_id=${encodeURIComponent(currentTaskId)}`, { cache: 'no-store' });
+            if (!res.ok) {
+                throw new Error(await res.text());
+            }
+            const data = await res.json();
+            renderTask(data);
+
+            if (data.status === 'completed' || data.status === 'failed') {
+                stopPolling();
+                if (!useResultEndpoint) {
+                    await fetchStatus(true);
+                }
+            }
+        }
+
+        function stopPolling() {
+            if (pollingTimer) {
+                clearInterval(pollingTimer);
+                pollingTimer = null;
+            }
+        }
+
+        function startPolling() {
+            stopPolling();
+            pollingTimer = setInterval(async () => {
+                try {
+                    await fetchStatus(false);
+                } catch (error) {
+                    console.error(error);
+                    setMessage(`状态刷新失败：${error.message}`, true);
+                    stopPolling();
+                }
+            }, 1500);
+        }
+
+        els.loadBtn.addEventListener('click', loadClusters);
+        els.applyBtn.addEventListener('click', applyReview);
+        els.selectAllBtn.addEventListener('click', () => {
+            selectedClusters = new Set(clusterData.map(cluster => cluster.cluster_name));
+            renderClusters();
+        });
+        els.clearSelectionBtn.addEventListener('click', () => {
+            selectedClusters = new Set();
+            renderClusters();
+        });
+        els.invertSelectionBtn.addEventListener('click', () => {
+            const next = new Set();
+            clusterData.forEach(cluster => {
+                if (!selectedClusters.has(cluster.cluster_name)) {
+                    next.add(cluster.cluster_name);
+                }
+            });
+            selectedClusters = next;
+            renderClusters();
+        });
+        els.modeSelect.addEventListener('change', updateSelectionStats);
+
+        if (currentTaskId) {
+            fetchStatus(false).then(() => {
+                const status = els.taskStatus.textContent;
+                if (status === 'queued' || status === 'running') {
+                    startPolling();
+                }
+            }).catch(() => {
+                localStorage.removeItem(TASK_ID_KEY);
+                currentTaskId = '';
+            });
+        } else {
+            updateSelectionStats();
+        }
+    </script>
+</body>
+</html>

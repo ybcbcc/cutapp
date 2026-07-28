@@ -1,0 +1,6 @@
+# Video/media processing and scene segmentation.
+ffmpeg-python
+imageio-ffmpeg
+opencv-python
+pillow
+transnetv2-pytorch

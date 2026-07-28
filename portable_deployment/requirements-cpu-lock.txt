@@ -1,0 +1,3 @@
+# Compatibility include. New deployments use requirements/ directly.
+-r ../requirements/requirements-runtime-lock.txt
+

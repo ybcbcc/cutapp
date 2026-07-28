@@ -1,0 +1,5 @@
+# FastAPI app, forms, uploads, and request/response models.
+fastapi
+uvicorn
+python-multipart
+pydantic
