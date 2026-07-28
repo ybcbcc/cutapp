@@ -1,0 +1,479 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark light">
+  <title>CutPilot 手机控制台</title>
+  <link rel="stylesheet" href="/static/mobile/mobile.css?v=20260727-lyricrange1">
+  <link rel="stylesheet" href="/static/mobile/mobile-review.css?v=20260727-lyricrange1">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="/mobile" aria-label="CutPilot 手机控制台首页">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span><b>CutPilot</b><small>VIDEO WORKFLOW REMOTE</small></span>
+      </a>
+      <button id="server-settings" class="text-button" type="button">切换电脑</button>
+    </header>
+
+    <main id="main-content" class="content" hidden>
+      <section id="creation-panel" class="app-tab-panel" role="tabpanel" aria-labelledby="creation-tab" tabindex="0" data-tab-panel="creation">
+      <section class="hero" aria-labelledby="hero-title">
+        <div>
+          <p class="eyebrow">同一 WiFi · 手机遥控</p>
+          <h1 id="hero-title">从一首歌，到一支成片。</h1>
+          <p class="hero-copy">电脑负责 AI 分析和渲染；你在手机上选歌，并逐句确认画面。</p>
+        </div>
+        <div id="connection-chip" class="status-chip"><span></span>已连接</div>
+      </section>
+
+      <section class="panel" aria-labelledby="song-title">
+        <div class="section-heading">
+          <span class="step-number">01</span>
+          <div><h2 id="song-title">选择歌曲</h2><p>搜索远端歌曲与 LRC，选择准确版本。</p></div>
+        </div>
+        <form id="song-search-form" class="form-stack">
+          <label for="song-query">歌曲名 <span aria-hidden="true">*</span></label>
+          <div class="search-row">
+            <input id="song-query" name="query" maxlength="200" autocomplete="off" required placeholder="例如：童年">
+            <button id="search-button" class="secondary-button" type="submit">搜索</button>
+          </div>
+          <div class="two-columns">
+            <div>
+              <label for="song-artist">歌手（可选）</label>
+              <input id="song-artist" name="artist" maxlength="200" autocomplete="off" placeholder="例如：罗大佑">
+            </div>
+            <div>
+              <label for="song-source">音乐源</label>
+              <select id="song-source" name="source">
+                <option value="auto">自动选择</option>
+                <option value="netease">网易云</option>
+                <option value="qq">QQ 音乐</option>
+                <option value="kugou">酷狗</option>
+                <option value="kuwo">酷我</option>
+              </select>
+            </div>
+          </div>
+        </form>
+        <div id="song-feedback" class="inline-feedback" role="status" aria-live="polite"></div>
+        <div id="song-results" class="song-results" aria-label="歌曲搜索结果"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="material-title">
+        <div class="section-heading">
+          <span class="step-number">02</span>
+          <div><h2 id="material-title">选择素材分类</h2><p>根目录由电脑端 LIBRARY_ROOT 配置，由你选择参与匹配的子文件夹。</p></div>
+        </div>
+        <div class="form-stack">
+          <label for="video-library">默认素材库</label>
+          <div class="fixed-library-card">
+            <input id="video-library" readonly value="" placeholder="由 LIBRARY_ROOT 配置" aria-describedby="library-help">
+            <span id="library-auto-status" class="status-chip"><span></span>素材库已锁定</span>
+          </div>
+          <p id="library-help" class="helper">只能从这个根目录取材；新增子文件夹会自动出现在下方，但不会自动勾选。</p>
+          <div class="library-source-heading">
+            <div>
+              <label id="library-sources-label">素材子文件夹（可多选）</label>
+              <p class="helper">例如“猫和老鼠”“你的名字”。</p>
+            </div>
+            <div class="library-source-actions">
+              <button id="select-all-sources" class="text-button compact-button" type="button">全选</button>
+              <button id="clear-sources" class="text-button compact-button" type="button">清空</button>
+            </div>
+          </div>
+          <div id="library-sources" class="library-source-list" role="group" aria-labelledby="library-sources-label" aria-busy="true"></div>
+          <p id="source-count" class="fixed-library-summary" aria-live="polite">正在读取素材分类…</p>
+          <div class="candidate-limit-row">
+            <div>
+              <label for="candidate-limit">每个歌词段拉取候选数</label>
+              <p class="helper">可选 1–30 个，默认 30 个；数量越少，后台缓存越快。</p>
+            </div>
+            <input id="candidate-limit" type="number" inputmode="numeric" min="1" max="30" step="1" value="30" aria-describedby="candidate-limit-help">
+          </div>
+          <p id="candidate-limit-help" class="helper" hidden>请输入 1 到 30 之间的整数。</p>
+        </div>
+      </section>
+
+      <section class="launch-panel" aria-labelledby="launch-title">
+        <div><p class="eyebrow">READY TO MATCH</p><h2 id="launch-title">先生成逐句候选</h2><p id="selection-summary">请先选择歌曲和素材分类。</p></div>
+        <button id="start-workflow" class="primary-button" type="button" disabled>生成候选</button>
+      </section>
+      </section>
+
+      <section id="tasks-panel" class="app-tab-panel" role="tabpanel" aria-labelledby="tasks-tab" tabindex="0" data-tab-panel="tasks" hidden>
+      <header class="tab-page-heading">
+        <p class="eyebrow">WORKFLOW</p>
+        <h1>任务</h1>
+        <p>处理、审片和渲染进度都集中在这里。</p>
+      </header>
+      <section id="task-empty" class="panel tab-empty-state" aria-labelledby="task-empty-title">
+        <span class="empty-state-icon" aria-hidden="true">◎</span>
+        <h2 id="task-empty-title">还没有任务</h2>
+        <p>从“创作”选择歌曲和素材，启动后会自动来到这里。</p>
+        <button id="task-empty-create" class="secondary-button" type="button">去创作</button>
+      </section>
+      <section id="task-panel" class="panel task-panel" aria-labelledby="task-title" hidden>
+        <div class="task-topline">
+          <div><p class="eyebrow">WORKFLOW RAIL</p><h2 id="task-title">工作流进度</h2></div>
+          <strong id="progress-value" class="progress-value">0%</strong>
+        </div>
+        <div class="progress-track" aria-hidden="true"><i id="progress-bar"></i></div>
+        <p id="task-message" class="task-message" aria-live="polite">等待开始</p>
+        <section id="review-cache-progress" class="review-cache-progress" aria-labelledby="review-cache-title" hidden>
+          <div class="review-cache-topline">
+            <div>
+              <span id="review-cache-title">候选视频缓存</span>
+              <small id="review-cache-state">支持断点续传</small>
+            </div>
+            <strong id="review-cache-percent">0%</strong>
+          </div>
+          <div
+            id="review-cache-track"
+            class="review-cache-track"
+            role="progressbar"
+            aria-label="候选视频缓存进度"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow="0"
+          ><i id="review-cache-bar"></i></div>
+          <p id="review-cache-detail" aria-live="polite">正在统计全部候选视频…</p>
+        </section>
+        <ol id="phase-rail" class="phase-rail">
+          <li data-phase="downloading"><span></span><b>歌曲与歌词</b><small>下载 MP3 / LRC</small></li>
+          <li data-phase="lyrics_review"><span></span><b>歌词断句</b><small>人工确认每个 2～3 字短句</small></li>
+          <li data-phase="aligning"><span></span><b>歌词时间轴</b><small>只对齐真实歌词短句</small></li>
+          <li data-phase="segment_review"><span></span><b>歌词范围</b><small>点选成片歌词的开头和结尾</small></li>
+          <li data-phase="matching"><span></span><b>语义匹配</b><small>按本次设置筛选逐段候选</small></li>
+          <li data-phase="reviewing"><span></span><b>人工确认</b><small>逐句锁定最终画面</small></li>
+          <li data-phase="composing"><span></span><b>视频拼接</b><small>全部确认后才会合成</small></li>
+          <li data-phase="muxing"><span></span><b>歌曲封装</b><small>混入原曲并输出 MP4</small></li>
+        </ol>
+        <div class="task-actions">
+          <button id="cancel-workflow" class="danger-button" type="button">停止任务</button>
+          <button id="open-lyrics-review" class="secondary-button" type="button" hidden>确认歌词断句</button>
+          <button id="open-segment-review" class="secondary-button" type="button" hidden>选择歌词范围</button>
+          <button id="open-review" class="secondary-button" type="button" hidden>继续选片</button>
+          <a id="update-review-app" class="secondary-button link-button" style="margin-top: 0" href="/static/mobile/cutpilot-controller-latest.apk" download hidden>更新手机 APP</a>
+          <button id="toggle-logs" class="text-button" type="button" aria-expanded="false">查看日志</button>
+        </div>
+        <pre id="task-logs" class="task-logs" hidden tabindex="0"></pre>
+      </section>
+      </section>
+
+      <section id="works-panel" class="app-tab-panel" role="tabpanel" aria-labelledby="works-tab" tabindex="0" data-tab-panel="works" hidden>
+      <header class="tab-page-heading">
+        <p class="eyebrow">OUTPUTS</p>
+        <h1>作品</h1>
+        <p>预览、下载和查看最近生成的成片。</p>
+      </header>
+      <section id="result-panel" class="result-panel" aria-labelledby="result-title" hidden>
+        <div><p class="eyebrow">FINAL OUTPUT</p><h2 id="result-title">成片已就绪</h2><p id="result-meta">可以直接预览，或保存到手机。</p></div>
+        <video id="result-video" controls playsinline preload="metadata"></video>
+        <div class="result-actions" aria-label="成片操作">
+          <a id="download-video" class="primary-button link-button result-download-action" href="#" download aria-label="下载最终成片 MP4">
+            <span class="result-action-icon" aria-hidden="true">↓</span>
+            <span class="result-action-copy"><b>下载 MP4</b><small>保存最终成片</small></span>
+          </a>
+          <a id="publish-bilibili" class="link-button bilibili-button" href="https://member.bilibili.com/platform/upload/video/frame" rel="external noreferrer" referrerpolicy="no-referrer" aria-label="打开哔哩哔哩官方视频投稿入口">
+            <span class="bilibili-mark" aria-hidden="true"><svg viewBox="0 0 28 28" role="presentation"><path d="m9 4 3 3m7-3-3 3M7 8h14a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H7a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3Z"/><path d="m12 13 5 3-5 3v-6Z"/></svg></span>
+            <span class="result-action-copy"><b>发布到哔哩哔哩</b><small>打开官方投稿入口</small></span>
+            <span class="external-arrow" aria-hidden="true">↗</span>
+          </a>
+        </div>
+        <p class="publish-helper">先下载成片，跳转后从手机“下载”目录选择该 MP4。</p>
+      </section>
+
+      <section class="panel recent-panel" aria-labelledby="recent-title">
+        <div class="section-heading compact">
+          <span class="step-number">HIS</span>
+          <div><h2 id="recent-title">最近成片</h2><p>电脑服务重启后仍可查看历史产出。</p></div>
+        </div>
+        <div id="recent-list" class="recent-list"><p class="empty-state">暂无成片</p></div>
+      </section>
+      </section>
+
+      <section id="profile-panel" class="app-tab-panel" role="tabpanel" aria-labelledby="profile-tab" tabindex="0" data-tab-panel="profile" hidden>
+        <header class="tab-page-heading">
+          <p class="eyebrow">WORKSTATION</p>
+          <h1>我的</h1>
+          <p>查看连接状态，或切换负责生成视频的电脑。</p>
+        </header>
+        <section class="panel workstation-panel" aria-labelledby="workstation-title">
+          <div class="workstation-topline">
+            <div>
+              <p class="eyebrow">CURRENT COMPUTER</p>
+              <h2 id="workstation-title">当前工作站</h2>
+            </div>
+            <div id="profile-connection-chip" class="status-chip" role="status" aria-live="polite"><span aria-hidden="true"></span>正在连接</div>
+          </div>
+          <strong id="workstation-name" class="workstation-name">尚未连接</strong>
+          <p class="workstation-copy">歌曲分析、素材匹配和视频渲染都在这台电脑上完成。</p>
+          <button id="profile-server-settings" class="secondary-button workstation-switch" type="button">切换电脑</button>
+          <a class="secondary-button link-button workstation-switch" href="/static/mobile/cutpilot-controller-latest.apk" download>下载最新版 APP 1.0.8</a>
+        </section>
+        <section class="panel flow-guide" aria-labelledby="flow-guide-title">
+          <div class="section-heading compact">
+            <span class="step-number">HOW</span>
+            <div><h2 id="flow-guide-title">四步完成视频</h2><p>每一步都能从底部导航快速返回。</p></div>
+          </div>
+          <ol>
+            <li><b>选择歌曲</b><span>搜索并确认准确的音乐版本。</span></li>
+            <li><b>选择素材</b><span>根目录已固定，勾选需要使用的子文件夹。</span></li>
+            <li><b>跟进任务</b><span>确认歌词断句和逐句候选画面。</span></li>
+            <li><b>获取作品</b><span>预览、下载或发布最终成片。</span></li>
+          </ol>
+        </section>
+      </section>
+    </main>
+
+    <nav id="app-tabs" class="bottom-tabs" role="tablist" aria-label="主要功能" hidden>
+      <button id="creation-tab" class="bottom-tab" type="button" role="tab" aria-controls="creation-panel" aria-selected="true" tabindex="0" data-app-tab="creation">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M3 12h18"/></svg>
+        <span>创作</span>
+      </button>
+      <button id="tasks-tab" class="bottom-tab" type="button" role="tab" aria-controls="tasks-panel" aria-selected="false" tabindex="-1" data-app-tab="tasks">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5"/></svg>
+        <span>任务</span>
+      </button>
+      <button id="works-tab" class="bottom-tab" type="button" role="tab" aria-controls="works-panel" aria-selected="false" aria-label="作品" tabindex="-1" data-app-tab="works">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v12H4zM10 9l5 3-5 3z"/></svg>
+        <span>作品</span>
+        <span id="works-tab-badge" class="tab-badge" aria-hidden="true" hidden>新</span>
+      </button>
+      <button id="profile-tab" class="bottom-tab" type="button" role="tab" aria-controls="profile-panel" aria-selected="false" tabindex="-1" data-app-tab="profile">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.5 21a7.5 7.5 0 0 1 15 0"/></svg>
+        <span>我的</span>
+      </button>
+    </nav>
+
+    <section id="lyrics-review-screen" class="modal-shell" role="dialog" aria-modal="true" aria-labelledby="lyrics-review-title" hidden>
+      <div class="modal-card lyrics-review-modal">
+        <div class="modal-heading lyrics-review-heading">
+          <div>
+            <p class="eyebrow">LYRIC PHRASE REVIEW</p>
+            <h2 id="lyrics-review-title">确认歌词断句</h2>
+            <p id="lyrics-review-song" class="helper">只调整同一原始歌词行内的分隔位置。</p>
+          </div>
+          <button id="close-lyrics-review" class="text-button" type="button" aria-label="关闭歌词断句校验">稍后继续</button>
+        </div>
+        <div class="lyrics-review-guide">
+          <strong>轻点一个短句，移动边界或新增下一句</strong>
+          <span>需要切得更细时，先新增下一句，再用“末字移到下一句”调整新边界；字符只能在同一原始 LRC 行内移动。</span>
+        </div>
+        <div id="lyrics-review-lines" class="lyrics-review-lines" aria-live="polite"></div>
+        <section id="lyrics-boundary-controls" class="lyrics-boundary-controls" aria-label="歌词边界调整">
+          <p id="lyrics-review-selected" aria-live="polite">先点选需要调整的短句</p>
+          <div class="lyrics-boundary-actions">
+            <button id="move-first-to-previous" class="boundary-shift-button" type="button" disabled>
+              <span aria-hidden="true">←</span><b>首字移到上一句</b>
+            </button>
+            <button id="move-last-to-next" class="boundary-shift-button" type="button" disabled>
+              <b>末字移到下一句</b><span aria-hidden="true">→</span>
+            </button>
+            <button id="split-lyrics-segment" class="boundary-shift-button lyrics-split-button" type="button" disabled>
+              <span aria-hidden="true">＋</span><b>新增下一句</b>
+            </button>
+          </div>
+        </section>
+        <div class="modal-actions lyrics-review-actions">
+          <p id="lyrics-review-error" class="inline-error" role="alert" hidden></p>
+          <button id="confirm-lyrics-review" class="primary-button" type="button">确认断句并开始对齐</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="segment-review-screen" class="modal-shell" role="dialog" aria-modal="true" aria-labelledby="segment-review-title" hidden>
+      <div class="modal-card segment-review-modal">
+        <div class="modal-heading segment-review-heading">
+          <div>
+            <p class="eyebrow">HIGHLIGHT RANGE</p>
+            <h2 id="segment-review-title">选择歌词开头和结尾</h2>
+            <p id="segment-review-song" class="helper">先点第一句，再点最后一句；系统会直接裁剪这段歌词对应的音乐。</p>
+          </div>
+          <button id="close-segment-review" class="text-button" type="button" aria-label="稍后选择歌曲片段">稍后选择</button>
+        </div>
+
+        <div class="segment-review-content">
+          <section class="segment-picker-guide" aria-live="polite">
+            <strong id="segment-selection-instruction">第一步：点选开头歌词</strong>
+            <span>原曲 <b id="segment-total-duration">00:00.0</b> · 选完两句后可试听和微调</span>
+          </section>
+
+          <section class="segment-lyrics-section" aria-labelledby="segment-lyrics-title">
+            <h3 id="segment-lyrics-title">轻点歌词选择范围</h3>
+            <div id="segment-lyrics-preview" class="segment-lyrics-preview" role="listbox" aria-label="选择裁剪的开头和结尾歌词"></div>
+          </section>
+
+          <section class="segment-selection-summary" aria-live="polite">
+            <strong id="segment-selected-duration">片段时长 00:00.0</strong>
+            <span id="segment-lyric-count">包含 0 句歌词</span>
+          </section>
+
+          <section class="segment-boundary-grid" aria-label="裁剪边界微调">
+            <article class="segment-boundary-card">
+              <div class="segment-boundary-heading">
+                <small>开头</small>
+                <strong id="segment-start-value">00:00.0</strong>
+              </div>
+              <p id="segment-start-lyric">尚未选择</p>
+              <div class="segment-nudge-actions">
+                <button id="segment-start-minus" type="button">−0.1 秒</button>
+                <button id="segment-start-plus" type="button">+0.1 秒</button>
+              </div>
+            </article>
+            <article class="segment-boundary-card">
+              <div class="segment-boundary-heading">
+                <small>结尾</small>
+                <strong id="segment-end-value">00:00.0</strong>
+              </div>
+              <p id="segment-end-lyric">尚未选择</p>
+              <div class="segment-nudge-actions">
+                <button id="segment-end-minus" type="button">−0.1 秒</button>
+                <button id="segment-end-plus" type="button">+0.1 秒</button>
+              </div>
+            </article>
+          </section>
+
+          <audio id="segment-audio" preload="metadata"></audio>
+          <button id="preview-segment" class="secondary-button segment-preview-button" type="button">试听所选片段</button>
+          <p id="segment-preview-status" class="helper" aria-live="polite"></p>
+        </div>
+
+        <div class="modal-actions segment-review-actions">
+          <p id="segment-review-error" class="inline-error" role="alert" hidden></p>
+          <button id="confirm-segment-review" class="primary-button" type="button">使用这段歌词并继续匹配</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="review-screen" class="review-screen" role="dialog" aria-modal="true" aria-labelledby="review-title" hidden>
+      <main class="review-main">
+        <article
+          id="review-gesture-surface"
+          class="candidate-stage"
+          tabindex="0"
+          aria-label="候选视频选择区"
+          aria-describedby="gesture-help review-status"
+        >
+          <div id="candidate-motion-layer" class="candidate-motion-layer">
+            <video id="candidate-video" autoplay muted loop playsinline webkit-playsinline preload="auto" aria-label="当前候选视频，自动静音循环播放"></video>
+            <div class="stage-vignette" aria-hidden="true"></div>
+
+            <div id="candidate-empty" class="candidate-state candidate-empty" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.75h16v10.5H4zM9 10l5 2-5 2z"/></svg>
+              <strong>这一句没有可选视频</strong>
+              <span>可以先返回，补充素材后重新生成候选。</span>
+            </div>
+
+            <div id="candidate-unavailable" class="candidate-state candidate-unavailable" hidden>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+              <strong>此素材不可选择</strong>
+              <span id="candidate-unavailable-reason">已被其他歌词锁定。</span>
+            </div>
+
+            <section class="lyric-overlay" aria-live="polite">
+              <div class="lyric-time">
+                <span id="review-time">00:00.0 — 00:00.0</span>
+                <span id="review-segment-type">歌词段</span>
+              </div>
+              <p id="review-lyric">正在加载候选…</p>
+              <small id="review-query"></small>
+              <div class="candidate-meta">
+                <b id="candidate-name">—</b>
+                <span id="candidate-detail">—</span>
+              </div>
+            </section>
+          </div>
+
+          <header class="review-topbar">
+            <button id="close-review" class="review-top-action" type="button" aria-label="返回工作流">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+              <span>返回</span>
+            </button>
+            <div class="review-progress-copy">
+              <span id="review-title">逐句确认</span>
+              <strong id="review-line-progress">歌词 1/1</strong>
+              <small id="review-lock-progress">已锁定 0/1</small>
+            </div>
+            <button id="complete-review" class="review-complete-action" type="button" disabled>开始合成</button>
+            <div
+              id="review-progress-track"
+              class="review-progress-track"
+              role="progressbar"
+              aria-label="歌词锁定进度"
+              aria-valuemin="0"
+              aria-valuemax="1"
+              aria-valuenow="0"
+            ><i id="review-progress-bar"></i></div>
+          </header>
+
+          <div class="candidate-badges" aria-live="polite">
+            <span id="candidate-position">候选 1/1</span>
+            <span id="candidate-skipped" class="skipped-badge" hidden>已跳过 0 个占用素材</span>
+            <span id="candidate-locked" class="locked-badge" hidden>本句已锁定</span>
+            <span id="review-speed-feedback" class="speed-badge" hidden>2× 快速预览</span>
+            <span id="review-loading-feedback" class="loading-badge" hidden>视频加载中</span>
+            <button id="review-preload-feedback" class="loading-badge preload-badge" type="button" hidden>正在预加载 0/0，完成后可滑动</button>
+            <span id="review-autoplay-feedback" class="autoplay-badge" hidden>轻触画面继续自动播放</span>
+          </div>
+
+          <aside class="review-action-rail" aria-label="候选操作">
+            <button id="select-first-remaining" class="rail-action bulk-select-action" type="button" aria-label="为所有未匹配段落选择第一个可用候选">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M4 12h8M4 17h6m6-3 2 2 4-5"/></svg>
+              <span id="select-first-remaining-label">全选剩余</span>
+            </button>
+            <button id="lock-candidate" class="rail-action lock-action" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+              <span id="lock-candidate-label">锁定</span>
+            </button>
+            <button id="delete-candidate" class="rail-action delete-action" type="button">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-8 0 1 13h8l1-13M10 11v5m4-5v5"/></svg>
+              <span id="delete-candidate-label">待删除</span>
+            </button>
+          </aside>
+
+          <p id="gesture-help" class="gesture-help">自动播放 · 横滑切歌词 · 上下滑切视频 · 双击锁定 · 长按 2×</p>
+
+          <nav class="review-axis-controls" aria-label="歌词与候选切换">
+            <button id="previous-lyric" class="axis-control" type="button" aria-label="上一句歌词">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg><span>上一句</span>
+            </button>
+            <button id="next-lyric" class="axis-control" type="button" aria-label="下一句歌词">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg><span>下一句</span>
+            </button>
+            <button id="previous-candidate" class="axis-control" type="button" aria-label="上一个候选视频">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"/></svg><span>上个视频</span>
+            </button>
+            <button id="next-candidate" class="axis-control" type="button" aria-label="下一个候选视频">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg><span>下个视频</span>
+            </button>
+          </nav>
+        </article>
+        <p id="review-status" class="review-status" role="status" aria-live="polite"></p>
+      </main>
+    </section>
+
+    <section id="pair-screen" class="pair-screen" aria-labelledby="pair-title">
+      <div class="pair-card">
+        <span class="brand-mark large" aria-hidden="true"><i></i><i></i><i></i></span>
+        <p class="eyebrow">PRIVATE WORKSTATION</p>
+        <h1 id="pair-title">连接这台电脑</h1>
+        <p>正在通过你的个人 SSH 通道连接电脑，无需输入配对码。</p>
+        <label for="pair-token" hidden>连接凭据</label>
+        <input id="pair-token" type="hidden" autocomplete="off">
+        <p id="pair-error" class="inline-error" role="alert" hidden></p>
+        <button id="pair-button" class="primary-button" type="button">重新连接</button>
+        <button id="pair-settings" class="text-button" type="button">更换电脑地址</button>
+      </div>
+    </section>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden>
+      <span id="toast-message"></span>
+      <button id="toast-close" class="toast-close" type="button" aria-label="关闭提示">×</button>
+    </div>
+  </div>
+  <script src="/static/mobile/mobile.js?v=20260727-lyricrange1" defer></script>
+</body>
+</html>

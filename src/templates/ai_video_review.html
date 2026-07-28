@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 视频唯美评价</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+        .container { max-width: 1380px; margin: 0 auto; padding: 24px; }
+        .back-link { display: inline-block; margin-bottom: 16px; color: #93c5fd; text-decoration: none; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+        h1 { margin: 0 0 16px; color: #60a5fa; }
+        h2 { margin: 0 0 12px; color: #cbd5e1; font-size: 18px; }
+        .desc, .muted { color: #94a3b8; }
+        .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+        .field { display: flex; flex-direction: column; gap: 8px; }
+        .field.full { grid-column: 1 / -1; }
+        label { color: #cbd5e1; font-size: 14px; }
+        input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; }
+        input[type="checkbox"] { width: auto; }
+        button { padding: 10px 18px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; }
+        button.primary { background: #2563eb; color: #fff; }
+        button.secondary { background: #475569; color: #fff; }
+        button:disabled { opacity: 0.65; cursor: not-allowed; }
+        .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+        .stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+        .stat { background: #0f172a; border-radius: 10px; padding: 14px; }
+        .stat .label { color: #94a3b8; font-size: 13px; }
+        .stat .value { margin-top: 6px; font-size: 22px; font-weight: 700; }
+        .status-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+        .status-chip { background: #0f172a; border: 1px solid #334155; border-radius: 999px; padding: 6px 10px; color: #cbd5e1; }
+        .progress { width: 100%; height: 12px; background: #0f172a; border-radius: 999px; overflow: hidden; border: 1px solid #334155; }
+        .progress-bar { height: 100%; background: linear-gradient(90deg, #2563eb, #10b981); width: 0%; transition: width .2s ease; }
+        .mono { font-family: Consolas, Monaco, monospace; word-break: break-all; white-space: pre-wrap; }
+        .result-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+        .result-group { background: #0f172a; border: 1px solid #334155; border-radius: 10px; overflow: hidden; }
+        .group-toggle { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 14px 16px; background: transparent; color: #e2e8f0; border: none; border-bottom: 1px solid #1e293b; text-align: left; }
+        .group-toggle:hover { background: rgba(37, 99, 235, 0.08); }
+        .group-title { font-weight: 700; }
+        .group-meta { color: #94a3b8; font-size: 13px; }
+        .group-arrow { color: #93c5fd; font-size: 18px; line-height: 1; }
+        .group-content { display: none; padding: 16px; }
+        .group-content.expanded { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+        .result-card { background: #0f172a; border-radius: 10px; border: 1px solid #334155; padding: 14px; }
+        .result-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; margin-bottom: 12px; }
+        .result-title { font-weight: 700; word-break: break-all; }
+        .result-video { width: 100%; max-height: 280px; border-radius: 8px; background: #000; }
+        .meta-list { display: grid; gap: 8px; margin-top: 12px; }
+        .meta-item { font-size: 14px; line-height: 1.5; }
+        .tag-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+        .tag { display: inline-block; font-size: 12px; color: #cbd5e1; border: 1px solid #334155; border-radius: 999px; padding: 4px 8px; }
+        .tag.matched { border-color: #10b981; color: #6ee7b7; }
+        .tag.unmatched { border-color: #ef4444; color: #fca5a5; }
+        .tag.manual_review { border-color: #f59e0b; color: #fcd34d; }
+        .tag.review_failed { border-color: #a855f7; color: #d8b4fe; }
+        .log-list { display: grid; gap: 10px; }
+        .log-item { background: #0f172a; border-radius: 8px; padding: 12px; }
+        .preview-summary { margin-top: 12px; }
+        pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+        @media (max-width: 1100px) {
+            .grid, .stats, .group-content.expanded { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a class="back-link" href="/">← 返回首页</a>
+        <h1>AI 视频唯美评价</h1>
+
+        <div class="card">
+            <h2>说明</h2>
+            <p class="desc">本模块会递归扫描你提供的目录及其子目录中的视频文件，复用当前项目已经配置好的 AI 视觉分析能力，对视频是否符合“二次元歌曲混剪视频的唯美要求”进行批量评价。</p>
+            <p class="desc">系统默认只输出评价结果文件，不移动、不删除原始视频。</p>
+            <p class="desc">如需清理素材，可在下方使用“按 AI 评分范围移除”功能，把指定分数区间内的视频移入废弃目录。</p>
+        </div>
+
+        <div class="card">
+            <h2>任务配置</h2>
+            <div class="grid">
+                <div class="field full">
+                    <label for="sourceDir">视频目录</label>
+                    <input id="sourceDir" type="text" placeholder="例如：E:\Videos\Anime\clips">
+                </div>
+                <div class="field full">
+                    <label for="outputDir">结果输出根目录（可选）</label>
+                    <input id="outputDir" type="text" placeholder="为空时默认输出到项目 outputs/ai_video_review">
+                </div>
+                <div class="field full">
+                    <label for="resumeOutputDir">断点续跑结果目录（可选）</label>
+                    <input id="resumeOutputDir" type="text" placeholder="填写上次任务的结果目录，可跳过已处理视频继续写回原目录">
+                </div>
+                <div class="field">
+                    <label for="scoreThreshold">符合阈值</label>
+                    <input id="scoreThreshold" type="number" min="0" max="100" value="80">
+                </div>
+                <div class="field">
+                    <label for="maxFiles">单次最大处理数量</label>
+                    <input id="maxFiles" type="number" min="0" max="20000" value="0">
+                </div>
+                <div class="field">
+                    <label for="delayEveryNVideos">每执行 N 个视频后延迟（可选）</label>
+                    <input id="delayEveryNVideos" type="number" min="0" max="5000" value="0" placeholder="0 表示不启用">
+                </div>
+                <div class="field">
+                    <label for="delayMinutes">每次延迟 X 分钟（可选）</label>
+                    <input id="delayMinutes" type="number" min="0" max="1440" value="0" placeholder="0 表示不启用">
+                </div>
+                <div class="field full">
+                    <label style="display:flex; align-items:center; gap:10px;">
+                        <input id="recursive" type="checkbox" checked>
+                        递归扫描全部子目录
+                    </label>
+                </div>
+            </div>
+            <div class="actions">
+                <button id="startBtn" class="primary">开始评价</button>
+                <button id="refreshBtn" class="secondary">刷新状态</button>
+            </div>
+            <div id="message" class="desc" style="margin-top: 12px;"></div>
+        </div>
+
+        <div class="card">
+            <h2>任务状态</h2>
+            <div class="status-row">
+                <div class="status-chip">任务ID：<span id="taskId" class="mono">-</span></div>
+                <div class="status-chip">状态：<span id="statusText">idle</span></div>
+                <div class="status-chip">阶段：<span id="phaseText">-</span></div>
+                <div class="status-chip">耗时：<span id="durationText">-</span></div>
+            </div>
+            <div class="progress">
+                <div id="progressBar" class="progress-bar"></div>
+            </div>
+            <div class="stats" style="margin-top: 16px;">
+                <div class="stat"><div class="label">扫描视频数</div><div id="totalVideos" class="value">0</div></div>
+                <div class="stat"><div class="label">成功评价数</div><div id="completedVideos" class="value">0</div></div>
+                <div class="stat"><div class="label">符合数</div><div id="matchedVideos" class="value">0</div></div>
+                <div class="stat"><div class="label">不符合数</div><div id="unmatchedVideos" class="value">0</div></div>
+                <div class="stat"><div class="label">待复核数</div><div id="manualReviewVideos" class="value">0</div></div>
+                <div class="stat"><div class="label">失败数</div><div id="failedVideos" class="value">0</div></div>
+            </div>
+            <div class="stats" style="margin-top: 12px;">
+                <div class="stat"><div class="label">平均分</div><div id="averageScore" class="value">0</div></div>
+                <div class="stat" style="grid-column: span 5;"><div class="label">结果目录</div><div id="outputPath" class="value mono" style="font-size: 12px; font-weight: 500;">-</div></div>
+            </div>
+            <div style="margin-top: 12px;">
+                <div class="muted">导出文件</div>
+                <div id="summaryPaths" class="mono">-</div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>按 AI 评分范围移除</h2>
+            <p class="desc">读取某次评价结果目录中的 `review_result.json` 和 `failed_files.json`，将评分落在指定区间内的视频，以及 AI 评价失败的视频，一并移入你提供的废弃目录。移除范围包含边界值。</p>
+            <div class="grid">
+                <div class="field full">
+                    <label for="reviewResultPath">评价结果目录或 review_result.json</label>
+                    <input id="reviewResultPath" type="text" placeholder="例如：项目 src\outputs\ai_video_review\2026-06-05_12-00-00">
+                </div>
+                <div class="field full">
+                    <label for="removalTrashDir">废弃目录</label>
+                    <input id="removalTrashDir" type="text" placeholder="例如：E:\Videos\trash\ai_score_range">
+                </div>
+                <div class="field">
+                    <label for="removalMinScore">移除最低分</label>
+                    <input id="removalMinScore" type="number" min="0" max="100" value="0">
+                </div>
+                <div class="field">
+                    <label for="removalMaxScore">移除最高分</label>
+                    <input id="removalMaxScore" type="number" min="0" max="100" value="59">
+                </div>
+            </div>
+            <div class="actions">
+                <button id="previewScoreRemovalBtn" class="secondary">预览待移除视频</button>
+                <button id="startScoreRemovalBtn" class="primary">开始按评分移除</button>
+                <button id="refreshScoreRemovalBtn" class="secondary">刷新移除状态</button>
+            </div>
+            <div id="scoreRemovalMessage" class="desc" style="margin-top: 12px;"></div>
+            <div class="card" style="margin-top: 16px; margin-bottom: 0;">
+                <h2>待移除预览</h2>
+                <div id="scoreRemovalPreviewSummary" class="muted preview-summary">点击“预览待移除视频”后，将按每 10 条一组展示本次会被移入废弃目录的视频。</div>
+                <div id="scoreRemovalPreviewGrid" class="result-grid" style="margin-top: 12px;">
+                    <div class="muted">暂无预览</div>
+                </div>
+            </div>
+
+            <div class="status-row" style="margin-top: 16px;">
+                <div class="status-chip">任务ID：<span id="scoreRemovalTaskId" class="mono">-</span></div>
+                <div class="status-chip">状态：<span id="scoreRemovalStatusText">idle</span></div>
+                <div class="status-chip">阶段：<span id="scoreRemovalPhaseText">-</span></div>
+                <div class="status-chip">耗时：<span id="scoreRemovalDurationText">-</span></div>
+            </div>
+            <div class="progress">
+                <div id="scoreRemovalProgressBar" class="progress-bar"></div>
+            </div>
+            <div class="stats" style="margin-top: 16px;">
+                <div class="stat"><div class="label">评价结果数</div><div id="scoreRemovalTotalResults" class="value">0</div></div>
+                <div class="stat"><div class="label">命中范围数</div><div id="scoreRemovalTargetVideos" class="value">0</div></div>
+                <div class="stat"><div class="label">已移动数</div><div id="scoreRemovalMovedVideos" class="value">0</div></div>
+                <div class="stat"><div class="label">失败数</div><div id="scoreRemovalFailedVideos" class="value">0</div></div>
+                <div class="stat"><div class="label">JSON 更新数</div><div id="scoreRemovalJsonUpdates" class="value">0</div></div>
+                <div class="stat"><div class="label">Metadata 更新数</div><div id="scoreRemovalMetadataUpdates" class="value">0</div></div>
+            </div>
+            <div class="stats" style="margin-top: 12px;">
+                <div class="stat" style="grid-column: span 3;"><div class="label">结果文件</div><div id="scoreRemovalSummaryPaths" class="value mono" style="font-size: 12px; font-weight: 500;">-</div></div>
+                <div class="stat" style="grid-column: span 3;"><div class="label">废弃批次目录</div><div id="scoreRemovalBatchDir" class="value mono" style="font-size: 12px; font-weight: 500;">-</div></div>
+            </div>
+            <div class="grid" style="margin-top: 16px;">
+                <div class="card" style="margin-bottom: 0;">
+                    <h2>移除日志</h2>
+                    <div id="scoreRemovalLogList" class="log-list">
+                        <div class="muted">暂无日志</div>
+                    </div>
+                </div>
+                <div class="card" style="margin-bottom: 0;">
+                    <h2>移除结果</h2>
+                    <pre id="scoreRemovalMovedList" class="mono muted">暂无已移动项</pre>
+                    <div class="muted" style="margin: 12px 0 6px;">失败摘要</div>
+                    <pre id="scoreRemovalFailedList" class="mono muted">暂无失败项</pre>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>评价结果</h2>
+            <div id="resultGrid" class="result-grid">
+                <div class="muted">暂无结果</div>
+            </div>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h2>执行日志</h2>
+                <div id="logList" class="log-list">
+                    <div class="muted">暂无日志</div>
+                </div>
+            </div>
+            <div class="card">
+                <h2>失败摘要</h2>
+                <pre id="failedList" class="muted">暂无失败项</pre>
+            </div>
+        </div>
+    </div>
+<script src="/static/api_client.js"></script>
+<script>
+        const API_BASE = '/ai-video-review';
+        const SCORE_REMOVAL_API_BASE = '/ai-video-review/score-removal';
+        const RESULT_GROUP_SIZE = 10;
+        const TASK_ID_KEY = 'aiVideoReviewTaskId';
+        const SCORE_REMOVAL_TASK_ID_KEY = 'aiVideoScoreRemovalTaskId';
+        let pollingTimer = null;
+        let currentTaskId = localStorage.getItem(TASK_ID_KEY) || '';
+        let scoreRemovalPollingTimer = null;
+        let currentScoreRemovalTaskId = localStorage.getItem(SCORE_REMOVAL_TASK_ID_KEY) || '';
+        let currentResultsCache = [];
+        let expandedResultGroups = new Set();
+        let currentScoreRemovalPreviewCache = [];
+        let expandedScoreRemovalPreviewGroups = new Set();
+
+        const els = {
+            sourceDir: document.getElementById('sourceDir'),
+            outputDir: document.getElementById('outputDir'),
+            resumeOutputDir: document.getElementById('resumeOutputDir'),
+            scoreThreshold: document.getElementById('scoreThreshold'),
+            maxFiles: document.getElementById('maxFiles'),
+            delayEveryNVideos: document.getElementById('delayEveryNVideos'),
+            delayMinutes: document.getElementById('delayMinutes'),
+            recursive: document.getElementById('recursive'),
+            startBtn: document.getElementById('startBtn'),
+            refreshBtn: document.getElementById('refreshBtn'),
+            message: document.getElementById('message'),
+            taskId: document.getElementById('taskId'),
+            statusText: document.getElementById('statusText'),
+            phaseText: document.getElementById('phaseText'),
+            durationText: document.getElementById('durationText'),
+            progressBar: document.getElementById('progressBar'),
+            totalVideos: document.getElementById('totalVideos'),
+            completedVideos: document.getElementById('completedVideos'),
+            matchedVideos: document.getElementById('matchedVideos'),
+            unmatchedVideos: document.getElementById('unmatchedVideos'),
+            manualReviewVideos: document.getElementById('manualReviewVideos'),
+            failedVideos: document.getElementById('failedVideos'),
+            averageScore: document.getElementById('averageScore'),
+            outputPath: document.getElementById('outputPath'),
+            summaryPaths: document.getElementById('summaryPaths'),
+            resultGrid: document.getElementById('resultGrid'),
+            logList: document.getElementById('logList'),
+            failedList: document.getElementById('failedList'),
+            reviewResultPath: document.getElementById('reviewResultPath'),
+            removalTrashDir: document.getElementById('removalTrashDir'),
+            removalMinScore: document.getElementById('removalMinScore'),
+            removalMaxScore: document.getElementById('removalMaxScore'),
+            previewScoreRemovalBtn: document.getElementById('previewScoreRemovalBtn'),
+            startScoreRemovalBtn: document.getElementById('startScoreRemovalBtn'),
+            refreshScoreRemovalBtn: document.getElementById('refreshScoreRemovalBtn'),
+            scoreRemovalMessage: document.getElementById('scoreRemovalMessage'),
+            scoreRemovalPreviewSummary: document.getElementById('scoreRemovalPreviewSummary'),
+            scoreRemovalPreviewGrid: document.getElementById('scoreRemovalPreviewGrid'),
+            scoreRemovalTaskId: document.getElementById('scoreRemovalTaskId'),
+            scoreRemovalStatusText: document.getElementById('scoreRemovalStatusText'),
+            scoreRemovalPhaseText: document.getElementById('scoreRemovalPhaseText'),
+            scoreRemovalDurationText: document.getElementById('scoreRemovalDurationText'),
+            scoreRemovalProgressBar: document.getElementById('scoreRemovalProgressBar'),
+            scoreRemovalTotalResults: document.getElementById('scoreRemovalTotalResults'),
+            scoreRemovalTargetVideos: document.getElementById('scoreRemovalTargetVideos'),
+            scoreRemovalMovedVideos: document.getElementById('scoreRemovalMovedVideos'),
+            scoreRemovalFailedVideos: document.getElementById('scoreRemovalFailedVideos'),
+            scoreRemovalJsonUpdates: document.getElementById('scoreRemovalJsonUpdates'),
+            scoreRemovalMetadataUpdates: document.getElementById('scoreRemovalMetadataUpdates'),
+            scoreRemovalSummaryPaths: document.getElementById('scoreRemovalSummaryPaths'),
+            scoreRemovalBatchDir: document.getElementById('scoreRemovalBatchDir'),
+            scoreRemovalLogList: document.getElementById('scoreRemovalLogList'),
+            scoreRemovalMovedList: document.getElementById('scoreRemovalMovedList'),
+            scoreRemovalFailedList: document.getElementById('scoreRemovalFailedList'),
+        };
+
+        function escapeHtml(text) {
+            return String(text ?? '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;');
+        }
+
+        function setMessage(text, isError = false) {
+            els.message.textContent = text || '';
+            els.message.style.color = isError ? '#f87171' : '#94a3b8';
+        }
+
+        function setScoreRemovalMessage(text, isError = false) {
+            els.scoreRemovalMessage.textContent = text || '';
+            els.scoreRemovalMessage.style.color = isError ? '#f87171' : '#94a3b8';
+        }
+
+        function labelText(label) {
+            if (label === 'matched') return '符合';
+            if (label === 'manual_review') return '待复核';
+            return '不符合';
+        }
+
+        function getResultTagClass(item) {
+            if (item?.source_type === 'review_failed') {
+                return 'review_failed';
+            }
+            return item?.review_label || 'unmatched';
+        }
+
+        function getResultDisplayText(item) {
+            if (item?.source_type === 'review_failed') {
+                return '评价失败';
+            }
+            return labelText(item?.review_label);
+        }
+
+        function formatScoreText(score) {
+            return score === null || score === undefined || score === '' ? '-' : `${score}分`;
+        }
+
+        function chunkResults(results, size) {
+            const groups = [];
+            for (let index = 0; index < results.length; index += size) {
+                groups.push(results.slice(index, index + size));
+            }
+            return groups;
+        }
+
+        function buildTagRow(items, emptyText) {
+            if (!items || items.length === 0) {
+                return `<span class="muted">${emptyText}</span>`;
+            }
+            return items.map(item => `<span class="tag">${escapeHtml(item)}</span>`).join('');
+        }
+
+        function buildResultCard(item) {
+            const videoSrc = `/api/video?path=${encodeURIComponent(item.video_path)}`;
+            const reasons = buildTagRow(item.reasons || [], '无原因标签');
+            const risks = buildTagRow(item.risk_flags || [], '无风险提示');
+            const styles = buildTagRow(item.style_tags || [], '无风格标签');
+            return `
+                <div class="result-card">
+                    <div class="result-head">
+                        <div class="result-title">${escapeHtml(item.file_name)}</div>
+                        <div class="tag ${escapeHtml(item.review_label)}">${labelText(item.review_label)} / ${item.score}分</div>
+                    </div>
+                    <video class="result-video" controls preload="metadata" src="${videoSrc}"></video>
+                    <div class="meta-list">
+                        <div class="meta-item"><strong>相对路径：</strong><span class="mono">${escapeHtml(item.relative_path)}</span></div>
+                        <div class="meta-item"><strong>原因摘要：</strong>${escapeHtml(item.reason_summary || '-')}</div>
+                        <div class="meta-item"><strong>时长：</strong>${item.duration ?? '-'} 秒</div>
+                    </div>
+                    <div class="tag-row">${reasons}</div>
+                    <div class="tag-row">${styles}</div>
+                    <div class="tag-row">${risks}</div>
+                </div>
+            `;
+        }
+
+        function buildScoreRemovalPreviewCard(item) {
+            const videoSrc = item.video_path ? `/api/video?path=${encodeURIComponent(item.video_path)}` : '';
+            const reasons = buildTagRow(item.reasons || [], '无原因标签');
+            const risks = buildTagRow(item.risk_flags || [], '无风险提示');
+            const styles = buildTagRow(item.style_tags || [], '无风格标签');
+            const relativePath = item.relative_path || item.video_path || '-';
+            const summaryText = item.source_type === 'review_failed'
+                ? (item.reason || item.error || 'AI 评价失败，移除时会一并处理')
+                : (item.reason_summary || '-');
+            const durationText = item.duration ?? '-';
+            const sourceTypeText = item.source_type === 'review_failed' ? '评价失败' : '评分命中';
+            return `
+                <div class="result-card">
+                    <div class="result-head">
+                        <div class="result-title">${escapeHtml(item.file_name || item.video_path || '-')}</div>
+                        <div class="tag ${escapeHtml(getResultTagClass(item))}">${getResultDisplayText(item)} / ${formatScoreText(item.score)}</div>
+                    </div>
+                    ${videoSrc
+                        ? `<video class="result-video" controls preload="metadata" src="${videoSrc}"></video>`
+                        : '<div class="muted">当前条目缺少可预览视频路径</div>'}
+                    <div class="meta-list">
+                        <div class="meta-item"><strong>来源：</strong>${sourceTypeText}</div>
+                        <div class="meta-item"><strong>相对路径：</strong><span class="mono">${escapeHtml(relativePath)}</span></div>
+                        <div class="meta-item"><strong>原因摘要：</strong>${escapeHtml(summaryText)}</div>
+                        <div class="meta-item"><strong>时长：</strong>${durationText} 秒</div>
+                    </div>
+                    <div class="tag-row">${reasons}</div>
+                    <div class="tag-row">${styles}</div>
+                    <div class="tag-row">${risks}</div>
+                </div>
+            `;
+        }
+
+        function buildGroupSummary(items) {
+            const matched = items.filter(item => item.review_label === 'matched').length;
+            const manual = items.filter(item => item.review_label === 'manual_review').length;
+            const unmatched = items.length - matched - manual;
+            return `符合 ${matched} / 待复核 ${manual} / 不符合 ${unmatched}`;
+        }
+
+        function renderResults(results) {
+            if (!results || results.length === 0) {
+                expandedResultGroups = new Set();
+                els.resultGrid.innerHTML = '<div class="muted">暂无结果</div>';
+                return;
+            }
+            const groups = chunkResults(results, RESULT_GROUP_SIZE);
+            const validKeys = new Set(groups.map((_, groupIndex) => String(groupIndex)));
+            expandedResultGroups = new Set([...expandedResultGroups].filter(key => validKeys.has(key)));
+            els.resultGrid.innerHTML = groups.map((items, groupIndex) => {
+                const start = groupIndex * RESULT_GROUP_SIZE + 1;
+                const end = start + items.length - 1;
+                const groupKey = String(groupIndex);
+                const isExpanded = expandedResultGroups.has(groupKey);
+                const contentHtml = isExpanded
+                    ? items.map(item => buildResultCard(item)).join('')
+                    : '<div class="muted">点击展开后再渲染这一组的视频与详情</div>';
+                return `
+                    <div class="result-group">
+                        <button class="group-toggle" type="button" data-group-key="${groupKey}">
+                            <div>
+                                <div class="group-title">第 ${start}-${end} 条结果</div>
+                                <div class="group-meta">${buildGroupSummary(items)}</div>
+                            </div>
+                            <div class="group-arrow">${isExpanded ? '▾' : '▸'}</div>
+                        </button>
+                        <div class="group-content ${isExpanded ? 'expanded' : ''}" data-group-content="${groupKey}">
+                            ${contentHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function buildScoreRemovalPreviewGroupSummary(items) {
+            const reviewFailed = items.filter(item => item.source_type === 'review_failed').length;
+            const scoreMatched = items.length - reviewFailed;
+            return `评分命中 ${scoreMatched} / 评价失败 ${reviewFailed}`;
+        }
+
+        function renderScoreRemovalPreviewSummary(data) {
+            if (!data) {
+                els.scoreRemovalPreviewSummary.textContent = '点击“预览待移除视频”后，将按每 10 条一组展示本次会被移入废弃目录的视频。';
+                return;
+            }
+            els.scoreRemovalPreviewSummary.textContent = `评价结果 ${data.total_results || 0} 条，评分命中 ${data.score_matched_videos || 0} 条，评价失败 ${data.review_failed_items || 0} 条，合计待移除 ${data.target_videos || 0} 条。`;
+        }
+
+        function renderScoreRemovalPreviewResults(results) {
+            if (!results || results.length === 0) {
+                expandedScoreRemovalPreviewGroups = new Set();
+                els.scoreRemovalPreviewGrid.innerHTML = '<div class="muted">当前评分范围内暂无待移除视频预览</div>';
+                return;
+            }
+            const groups = chunkResults(results, RESULT_GROUP_SIZE);
+            const validKeys = new Set(groups.map((_, groupIndex) => String(groupIndex)));
+            expandedScoreRemovalPreviewGroups = new Set([...expandedScoreRemovalPreviewGroups].filter(key => validKeys.has(key)));
+            els.scoreRemovalPreviewGrid.innerHTML = groups.map((items, groupIndex) => {
+                const start = groupIndex * RESULT_GROUP_SIZE + 1;
+                const end = start + items.length - 1;
+                const groupKey = String(groupIndex);
+                const isExpanded = expandedScoreRemovalPreviewGroups.has(groupKey);
+                const contentHtml = isExpanded
+                    ? items.map(item => buildScoreRemovalPreviewCard(item)).join('')
+                    : '<div class="muted">点击展开后再渲染这一组的待移除视频与详情</div>';
+                return `
+                    <div class="result-group">
+                        <button class="group-toggle" type="button" data-preview-group-key="${groupKey}">
+                            <div>
+                                <div class="group-title">第 ${start}-${end} 条待移除预览</div>
+                                <div class="group-meta">${buildScoreRemovalPreviewGroupSummary(items)}</div>
+                            </div>
+                            <div class="group-arrow">${isExpanded ? '▾' : '▸'}</div>
+                        </button>
+                        <div class="group-content ${isExpanded ? 'expanded' : ''}" data-preview-group-content="${groupKey}">
+                            ${contentHtml}
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        els.resultGrid.addEventListener('click', (event) => {
+            const toggleButton = event.target.closest('.group-toggle');
+            if (!toggleButton) {
+                return;
+            }
+            const groupKey = toggleButton.dataset.groupKey;
+            if (!groupKey) {
+                return;
+            }
+            if (expandedResultGroups.has(groupKey)) {
+                expandedResultGroups.delete(groupKey);
+            } else {
+                expandedResultGroups.add(groupKey);
+            }
+            renderResults(currentResultsCache);
+        });
+
+        els.scoreRemovalPreviewGrid.addEventListener('click', (event) => {
+            const toggleButton = event.target.closest('.group-toggle');
+            if (!toggleButton) {
+                return;
+            }
+            const groupKey = toggleButton.dataset.previewGroupKey;
+            if (!groupKey) {
+                return;
+            }
+            if (expandedScoreRemovalPreviewGroups.has(groupKey)) {
+                expandedScoreRemovalPreviewGroups.delete(groupKey);
+            } else {
+                expandedScoreRemovalPreviewGroups.add(groupKey);
+            }
+            renderScoreRemovalPreviewResults(currentScoreRemovalPreviewCache);
+        });
+
+        function renderLogs(logs) {
+            if (!logs || logs.length === 0) {
+                els.logList.innerHTML = '<div class="muted">暂无日志</div>';
+                return;
+            }
+            els.logList.innerHTML = logs.slice().reverse().map(log => `<div class="log-item mono">${escapeHtml(log)}</div>`).join('');
+        }
+
+        function renderFailedItems(items) {
+            els.failedList.textContent = items && items.length ? JSON.stringify(items, null, 2) : '暂无失败项';
+        }
+
+        function renderScoreRemovalLogs(logs) {
+            if (!logs || logs.length === 0) {
+                els.scoreRemovalLogList.innerHTML = '<div class="muted">暂无日志</div>';
+                return;
+            }
+            els.scoreRemovalLogList.innerHTML = logs.slice().reverse().map(log => `<div class="log-item mono">${escapeHtml(log)}</div>`).join('');
+        }
+
+        function renderScoreRemovalItems(movedItems, failedItems) {
+            els.scoreRemovalMovedList.textContent = movedItems && movedItems.length ? JSON.stringify(movedItems, null, 2) : '暂无已移动项';
+            els.scoreRemovalFailedList.textContent = failedItems && failedItems.length ? JSON.stringify(failedItems, null, 2) : '暂无失败项';
+        }
+
+        function renderStatus(task) {
+            els.taskId.textContent = task?.task_id || '-';
+            els.statusText.textContent = task?.status || 'idle';
+            els.phaseText.textContent = task?.phase || '-';
+            els.durationText.textContent = task?.duration_seconds ?? '-';
+            els.progressBar.style.width = `${task?.progress_percent || 0}%`;
+            els.totalVideos.textContent = task?.total_videos ?? 0;
+            els.completedVideos.textContent = task?.completed_videos ?? 0;
+            els.matchedVideos.textContent = task?.matched_videos ?? 0;
+            els.unmatchedVideos.textContent = task?.unmatched_videos ?? 0;
+            els.manualReviewVideos.textContent = task?.manual_review_videos ?? 0;
+            els.failedVideos.textContent = task?.failed_videos ?? 0;
+            els.averageScore.textContent = task?.average_score ?? 0;
+            els.outputPath.textContent = task?.output_dir || '-';
+
+            const summaryParts = [
+                task?.review_result_json,
+                task?.review_result_csv,
+                task?.failed_json,
+                task?.task_meta_json,
+            ].filter(Boolean);
+            els.summaryPaths.textContent = summaryParts.length ? summaryParts.join('\n') : '-';
+            if (task?.output_dir && !els.reviewResultPath.value.trim()) {
+                els.reviewResultPath.value = task.output_dir;
+            }
+
+            currentResultsCache = task?.results || [];
+            renderResults(currentResultsCache);
+            renderLogs(task?.logs || []);
+            renderFailedItems(task?.failed_items || []);
+
+            if (task?.message) {
+                setMessage(task.message, task.status === 'failed');
+            }
+
+            const isRunning = task?.status === 'queued' || task?.status === 'running';
+            els.startBtn.disabled = isRunning;
+        }
+
+        function renderScoreRemovalStatus(task) {
+            els.scoreRemovalTaskId.textContent = task?.task_id || '-';
+            els.scoreRemovalStatusText.textContent = task?.status || 'idle';
+            els.scoreRemovalPhaseText.textContent = task?.phase || '-';
+            els.scoreRemovalDurationText.textContent = task?.duration_seconds ?? '-';
+            els.scoreRemovalProgressBar.style.width = `${task?.progress_percent || 0}%`;
+            els.scoreRemovalTotalResults.textContent = task?.total_results ?? 0;
+            els.scoreRemovalTargetVideos.textContent = task?.target_videos ?? 0;
+            els.scoreRemovalMovedVideos.textContent = task?.moved_videos ?? 0;
+            els.scoreRemovalFailedVideos.textContent = task?.failed_videos ?? 0;
+            els.scoreRemovalJsonUpdates.textContent = task?.json_updates ?? 0;
+            els.scoreRemovalMetadataUpdates.textContent = task?.metadata_updates ?? 0;
+            els.scoreRemovalBatchDir.textContent = task?.trash_batch_dir || '-';
+
+            const summaryParts = [
+                task?.resolved_review_result_json,
+                task?.summary_json,
+                task?.failed_json,
+            ].filter(Boolean);
+            els.scoreRemovalSummaryPaths.textContent = summaryParts.length ? summaryParts.join('\n') : '-';
+
+            renderScoreRemovalLogs(task?.logs || []);
+            renderScoreRemovalItems(task?.moved_items || [], task?.failed_items || []);
+
+            if (task?.message) {
+                setScoreRemovalMessage(task.message, task.status === 'failed');
+            }
+
+            const isRunning = task?.status === 'queued' || task?.status === 'running';
+            els.previewScoreRemovalBtn.disabled = isRunning;
+            els.startScoreRemovalBtn.disabled = isRunning;
+        }
+
+        async function fetchStatus(useResultEndpoint = false) {
+            if (!currentTaskId) {
+                return;
+            }
+            const endpoint = useResultEndpoint ? 'result' : 'status';
+            const res = await window.AppApi.request(`${API_BASE}/${endpoint}?task_id=${encodeURIComponent(currentTaskId)}`, { cache: 'no-store' });
+            if (!res.ok) {
+                throw new Error(await res.text());
+            }
+            const data = await res.json();
+            renderStatus(data);
+
+            if (data.status === 'completed' || data.status === 'failed') {
+                stopPolling();
+                if (!useResultEndpoint) {
+                    await fetchStatus(true);
+                }
+            }
+        }
+
+        function stopPolling() {
+            if (pollingTimer) {
+                clearInterval(pollingTimer);
+                pollingTimer = null;
+            }
+        }
+
+        function startPolling() {
+            stopPolling();
+            pollingTimer = setInterval(async () => {
+                try {
+                    await fetchStatus(false);
+                } catch (error) {
+                    console.error(error);
+                    setMessage(`状态刷新失败：${error.message}`, true);
+                    stopPolling();
+                }
+            }, 1500);
+        }
+
+        async function fetchScoreRemovalStatus(useResultEndpoint = false) {
+            if (!currentScoreRemovalTaskId) {
+                return;
+            }
+            const endpoint = useResultEndpoint ? 'result' : 'status';
+            const res = await window.AppApi.request(`${SCORE_REMOVAL_API_BASE}/${endpoint}?task_id=${encodeURIComponent(currentScoreRemovalTaskId)}`, { cache: 'no-store' });
+            if (!res.ok) {
+                throw new Error(await res.text());
+            }
+            const data = await res.json();
+            renderScoreRemovalStatus(data);
+
+            if (data.status === 'completed' || data.status === 'failed') {
+                stopScoreRemovalPolling();
+                if (!useResultEndpoint) {
+                    await fetchScoreRemovalStatus(true);
+                }
+            }
+        }
+
+        async function startTask() {
+            const sourceDir = els.sourceDir.value.trim();
+            const outputDir = els.outputDir.value.trim();
+            const resumeOutputDir = els.resumeOutputDir.value.trim();
+            const scoreThreshold = Number(els.scoreThreshold.value);
+            const maxFiles = Number(els.maxFiles.value);
+            const delayEveryNVideos = Number(els.delayEveryNVideos.value);
+            const delayMinutes = Number(els.delayMinutes.value);
+            const recursive = els.recursive.checked;
+
+            if (!sourceDir) {
+                setMessage('请输入视频目录', true);
+                return;
+            }
+            if (!Number.isInteger(scoreThreshold) || scoreThreshold < 0 || scoreThreshold > 100) {
+                setMessage('符合阈值必须是 0 到 100 之间的整数', true);
+                return;
+            }
+            if (!Number.isInteger(maxFiles) || maxFiles < 0) {
+                setMessage('单次最大处理数量必须是大于等于 0 的整数', true);
+                return;
+            }
+            if (!Number.isInteger(delayEveryNVideos) || delayEveryNVideos < 0) {
+                setMessage('每执行 N 个视频后延迟必须是大于等于 0 的整数', true);
+                return;
+            }
+            if (!Number.isInteger(delayMinutes) || delayMinutes < 0) {
+                setMessage('每次延迟分钟数必须是大于等于 0 的整数', true);
+                return;
+            }
+            if ((delayEveryNVideos === 0) !== (delayMinutes === 0)) {
+                setMessage('如需启用延迟，请同时填写“每执行 N 个视频后延迟”与“每次延迟 X 分钟”', true);
+                return;
+            }
+
+            els.startBtn.disabled = true;
+            setMessage('正在启动 AI 视频唯美评价任务...');
+
+            try {
+                const res = await window.AppApi.request(`${API_BASE}/start`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        source_dir: sourceDir,
+                        recursive,
+                        output_dir: outputDir,
+                        resume_output_dir: resumeOutputDir,
+                        score_threshold: scoreThreshold,
+                        max_files: maxFiles,
+                        delay_every_n_videos: delayEveryNVideos,
+                        delay_minutes: delayMinutes
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.detail || JSON.stringify(data));
+                }
+                currentTaskId = data.task_id;
+                localStorage.setItem(TASK_ID_KEY, currentTaskId);
+                renderStatus(data.status);
+                setMessage(data.message || '任务已启动');
+                startPolling();
+            } catch (error) {
+                els.startBtn.disabled = false;
+                setMessage(`启动失败：${error.message}`, true);
+            }
+        }
+
+        function stopScoreRemovalPolling() {
+            if (scoreRemovalPollingTimer) {
+                clearInterval(scoreRemovalPollingTimer);
+                scoreRemovalPollingTimer = null;
+            }
+        }
+
+        function startScoreRemovalPolling() {
+            stopScoreRemovalPolling();
+            scoreRemovalPollingTimer = setInterval(async () => {
+                try {
+                    await fetchScoreRemovalStatus(false);
+                } catch (error) {
+                    console.error(error);
+                    setScoreRemovalMessage(`状态刷新失败：${error.message}`, true);
+                    stopScoreRemovalPolling();
+                }
+            }, 1500);
+        }
+
+        async function previewScoreRemovalCandidates() {
+            const reviewResultPath = els.reviewResultPath.value.trim();
+            const minScore = Number(els.removalMinScore.value);
+            const maxScore = Number(els.removalMaxScore.value);
+
+            if (!reviewResultPath) {
+                setScoreRemovalMessage('请输入评价结果目录或 review_result.json', true);
+                return;
+            }
+            if (!Number.isInteger(minScore) || minScore < 0 || minScore > 100) {
+                setScoreRemovalMessage('移除最低分必须是 0 到 100 之间的整数', true);
+                return;
+            }
+            if (!Number.isInteger(maxScore) || maxScore < 0 || maxScore > 100) {
+                setScoreRemovalMessage('移除最高分必须是 0 到 100 之间的整数', true);
+                return;
+            }
+            if (minScore > maxScore) {
+                setScoreRemovalMessage('移除最低分不能大于移除最高分', true);
+                return;
+            }
+
+            els.previewScoreRemovalBtn.disabled = true;
+            setScoreRemovalMessage('正在生成待移除视频预览...');
+
+            try {
+                const res = await window.AppApi.request(`${SCORE_REMOVAL_API_BASE}/preview`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        review_result_path: reviewResultPath,
+                        min_score: minScore,
+                        max_score: maxScore,
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.detail || JSON.stringify(data));
+                }
+                currentScoreRemovalPreviewCache = data.preview_items || [];
+                renderScoreRemovalPreviewSummary(data);
+                renderScoreRemovalPreviewResults(currentScoreRemovalPreviewCache);
+                setScoreRemovalMessage(data.message || '待移除视频预览已生成');
+            } catch (error) {
+                setScoreRemovalMessage(`预览失败：${error.message}`, true);
+            } finally {
+                const isRunning = els.scoreRemovalStatusText.textContent === 'queued' || els.scoreRemovalStatusText.textContent === 'running';
+                els.previewScoreRemovalBtn.disabled = isRunning;
+            }
+        }
+
+        async function startScoreRemovalTask() {
+            const reviewResultPath = els.reviewResultPath.value.trim();
+            const trashDir = els.removalTrashDir.value.trim();
+            const minScore = Number(els.removalMinScore.value);
+            const maxScore = Number(els.removalMaxScore.value);
+
+            if (!reviewResultPath) {
+                setScoreRemovalMessage('请输入评价结果目录或 review_result.json', true);
+                return;
+            }
+            if (!trashDir) {
+                setScoreRemovalMessage('请输入废弃目录', true);
+                return;
+            }
+            if (!Number.isInteger(minScore) || minScore < 0 || minScore > 100) {
+                setScoreRemovalMessage('移除最低分必须是 0 到 100 之间的整数', true);
+                return;
+            }
+            if (!Number.isInteger(maxScore) || maxScore < 0 || maxScore > 100) {
+                setScoreRemovalMessage('移除最高分必须是 0 到 100 之间的整数', true);
+                return;
+            }
+            if (minScore > maxScore) {
+                setScoreRemovalMessage('移除最低分不能大于移除最高分', true);
+                return;
+            }
+
+            els.startScoreRemovalBtn.disabled = true;
+            setScoreRemovalMessage('正在启动按 AI 评分范围移除任务...');
+
+            try {
+                const res = await window.AppApi.request(`${SCORE_REMOVAL_API_BASE}/start`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        review_result_path: reviewResultPath,
+                        trash_dir: trashDir,
+                        min_score: minScore,
+                        max_score: maxScore,
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.detail || JSON.stringify(data));
+                }
+                currentScoreRemovalTaskId = data.task_id;
+                localStorage.setItem(SCORE_REMOVAL_TASK_ID_KEY, currentScoreRemovalTaskId);
+                renderScoreRemovalStatus(data.status);
+                setScoreRemovalMessage(data.message || '移除任务已启动');
+                startScoreRemovalPolling();
+            } catch (error) {
+                els.startScoreRemovalBtn.disabled = false;
+                setScoreRemovalMessage(`启动失败：${error.message}`, true);
+            }
+        }
+
+        els.startBtn.addEventListener('click', startTask);
+        els.refreshBtn.addEventListener('click', async () => {
+            try {
+                await fetchStatus(false);
+            } catch (error) {
+                setMessage(`刷新失败：${error.message}`, true);
+            }
+        });
+        els.previewScoreRemovalBtn.addEventListener('click', previewScoreRemovalCandidates);
+        els.startScoreRemovalBtn.addEventListener('click', startScoreRemovalTask);
+        els.refreshScoreRemovalBtn.addEventListener('click', async () => {
+            try {
+                await fetchScoreRemovalStatus(false);
+            } catch (error) {
+                setScoreRemovalMessage(`刷新失败：${error.message}`, true);
+            }
+        });
+
+        if (currentTaskId) {
+            fetchStatus(false).then(() => {
+                const status = els.statusText.textContent;
+                if (status === 'queued' || status === 'running') {
+                    startPolling();
+                }
+            }).catch(() => {
+                localStorage.removeItem(TASK_ID_KEY);
+                currentTaskId = '';
+            });
+        }
+        if (currentScoreRemovalTaskId) {
+            fetchScoreRemovalStatus(false).then(() => {
+                const status = els.scoreRemovalStatusText.textContent;
+                if (status === 'queued' || status === 'running') {
+                    startScoreRemovalPolling();
+                }
+            }).catch(() => {
+                localStorage.removeItem(SCORE_REMOVAL_TASK_ID_KEY);
+                currentScoreRemovalTaskId = '';
+            });
+        }
+    </script>
+</body>
+</html>

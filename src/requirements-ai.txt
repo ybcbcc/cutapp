@@ -1,0 +1,15 @@
+# AI, OCR, audio alignment, embedding, and clustering dependencies.
+demucs>=4,<5
+easyocr
+jieba>=0.42.1,<0.43
+librosa
+openai-whisper==20250625
+opencc-python-reimplemented>=0.1.7,<0.2
+pypinyin
+scikit-learn
+soundfile
+threadpoolctl
+torch>=2.1,<2.9
+torchaudio>=2.1,<2.9
+torchvision
+transformers>=4.41,<5

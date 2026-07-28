@@ -1,0 +1,2 @@
+# Compatibility file. PyTorch CPU wheels are selected by scripts/deploy.ps1.
+

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ink">#0F172A</color>
+    <color name="ink_deep">#080E1B</color>
+    <color name="surface">#172033</color>
+    <color name="surface_lifted">#201A32</color>
+    <color name="primary">#EC4899</color>
+    <color name="primary_pressed">#DB2777</color>
+    <color name="cyan">#60A5FA</color>
+    <color name="text_primary">#FFFFFF</color>
+    <color name="text_muted">#B7C0D1</color>
+    <color name="line">#344158</color>
+    <color name="danger">#FCA5A5</color>
+    <color name="icon_background">#0F172A</color>
+</resources>

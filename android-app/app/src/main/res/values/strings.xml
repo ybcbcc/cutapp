@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CutPilot</string>
+    <string name="brand_mark">剪流</string>
+    <string name="workshop_name">AI 视频工作站</string>
+    <string name="android_control_label">ANDROID REMOTE</string>
+    <string name="connection_eyebrow">连接工作站</string>
+    <string name="connection_card_title">连接 CutPilot 工作站</string>
+    <string name="default_server_url">http://192.168.1.100:8000</string>
+    <string name="connection_title">重活交给电脑\n进度握在手里</string>
+    <string name="connection_intro">连接同一 WiFi 下运行中的视频工作站。搜索歌曲、启动工作流并在手机上查看成片。</string>
+    <string name="server_address_label">电脑服务地址</string>
+    <string name="server_address_help">填写 start.cmd -HostAddress 0.0.0.0 启动后显示的地址，只保留 http://、IP 和端口。</string>
+    <string name="connect_action">连接控制台</string>
+    <string name="restart_connection">重连</string>
+    <string name="restarting_connection">正在重启连接…</string>
+    <string name="back_to_console">返回控制台</string>
+    <string name="local_chip">同一 WiFi · HTTP</string>
+    <string name="remote_chip">配对码保护</string>
+    <string name="private_connection_note">地址和配对码只保存在这台手机。同一 WiFi 模式使用 HTTP，请仅在可信的家庭或工作网络中使用。</string>
+</resources>

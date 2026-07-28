@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- LAN mode intentionally supports a user-entered private HTTP address. -->
+    <issue id="InsecureBaseConfiguration" severity="ignore" />
+    <!-- Keep the wrapper aligned with the locally verified Android toolchain. -->
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+    <issue id="ObsoleteSdkInt">
+        <ignore path="src/main/res/mipmap-anydpi-v26" />
+    </issue>
+</lint>

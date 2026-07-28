@@ -1,0 +1,6 @@
+# Compatibility runtime dependency set.
+# Keep this file installable with: python -m pip install -r src\requirements.txt
+-r requirements-base.txt
+-r requirements-web.txt
+-r requirements-video.txt
+-r requirements-ai.txt

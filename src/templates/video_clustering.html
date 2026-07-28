@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>视频聚类整理</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+        .container { max-width: 1100px; margin: 0 auto; padding: 24px; }
+        .back-link { display: inline-block; margin-bottom: 16px; color: #93c5fd; text-decoration: none; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+        h1 { margin: 0 0 16px; color: #60a5fa; }
+        h2 { margin: 0 0 12px; color: #cbd5e1; font-size: 18px; }
+        .desc { color: #94a3b8; margin: 0 0 12px; }
+        .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+        .field { display: flex; flex-direction: column; gap: 8px; }
+        .field.full { grid-column: 1 / -1; }
+        label { color: #cbd5e1; font-size: 14px; }
+        input, select { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; }
+        button { padding: 10px 18px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; }
+        button.primary { background: #2563eb; color: #fff; }
+        button.secondary { background: #475569; color: #fff; }
+        button:disabled { opacity: 0.65; cursor: not-allowed; }
+        .actions { display: flex; gap: 12px; flex-wrap: wrap; }
+        .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+        .stat { background: #0f172a; border-radius: 10px; padding: 14px; }
+        .stat .label { color: #94a3b8; font-size: 13px; }
+        .stat .value { margin-top: 6px; font-size: 22px; font-weight: 700; }
+        .status-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+        .status-chip { background: #0f172a; border: 1px solid #334155; border-radius: 999px; padding: 6px 10px; color: #cbd5e1; }
+        .progress { width: 100%; height: 12px; background: #0f172a; border-radius: 999px; overflow: hidden; border: 1px solid #334155; }
+        .progress-bar { height: 100%; background: linear-gradient(90deg, #2563eb, #10b981); width: 0%; transition: width .2s ease; }
+        .mono { font-family: Consolas, Monaco, monospace; word-break: break-all; }
+        .cluster-list, .log-list { display: grid; gap: 10px; }
+        .cluster-item, .log-item { background: #0f172a; border-radius: 8px; padding: 12px; }
+        .muted { color: #94a3b8; }
+        pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+        @media (max-width: 900px) {
+            .grid, .stats { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a class="back-link" href="/">← 返回首页</a>
+        <h1>视频聚类整理</h1>
+
+        <div class="card">
+            <h2>说明</h2>
+            <p class="desc">本模块会递归扫描输入目录中的视频文件，直接读取“坏样本检测”模块“扫描并提取特征”的已有 517 维特征，执行 KMeans 聚类，并将结果复制到输出目录下按类别命名的子文件夹中。</p>
+            <p class="desc">如果某个视频缺少对应特征，系统会先完成聚类输出，再询问你是否保留这些缺特征视频；若选择不保留，会把它们移入当前任务目录下的 `feature_not_found_discarded` 文件夹。</p>
+        </div>
+
+        <div class="card">
+            <h2>任务配置</h2>
+            <div class="grid">
+                <div class="field full">
+                    <label for="sourceDir">视频源目录</label>
+                    <input id="sourceDir" type="text" placeholder="例如：E:\Videos\Anime\clips">
+                </div>
+                <div class="field full">
+                    <label for="outputDir">聚类结果输出根目录</label>
+                    <input id="outputDir" type="text" placeholder="例如：E:\Videos\cluster_output">
+                </div>
+                <div class="field">
+                    <label for="clusterCount">聚类数量 K</label>
+                    <input id="clusterCount" type="number" value="10" min="1" max="999">
+                </div>
+                <div class="field">
+                    <label for="outputMode">输出方式</label>
+                    <select id="outputMode">
+                        <option value="copy" selected>复制</option>
+                        <option value="move">移动</option>
+                    </select>
+                </div>
+            </div>
+            <div class="actions" style="margin-top: 16px;">
+                <button id="startBtn" class="primary">开始聚类</button>
+                <button id="refreshBtn" class="secondary">刷新状态</button>
+            </div>
+            <div id="missingFeatureDecisionActions" class="actions" style="margin-top: 12px; display: none;">
+                <button id="keepMissingFeatureBtn" class="secondary">保留缺特征视频</button>
+                <button id="discardMissingFeatureBtn" class="primary">移入 feature_not_found_discarded</button>
+            </div>
+            <div id="message" class="desc" style="margin-top: 12px;"></div>
+        </div>
+
+        <div class="card">
+            <h2>任务状态</h2>
+            <div class="status-row">
+                <div class="status-chip">任务ID：<span id="taskId" class="mono">-</span></div>
+                <div class="status-chip">状态：<span id="statusText">idle</span></div>
+                <div class="status-chip">阶段：<span id="phaseText">-</span></div>
+                <div class="status-chip">耗时：<span id="durationText">-</span></div>
+            </div>
+            <div class="progress">
+                <div id="progressBar" class="progress-bar"></div>
+            </div>
+            <div class="stats" style="margin-top: 16px;">
+                <div class="stat">
+                    <div class="label">扫描视频数</div>
+                    <div id="totalVideos" class="value">0</div>
+                </div>
+                <div class="stat">
+                    <div class="label">有效特征数</div>
+                    <div id="matchedVideos" class="value">0</div>
+                </div>
+                <div class="stat">
+                    <div class="label">失败数</div>
+                    <div id="failedVideos" class="value">0</div>
+                </div>
+                <div class="stat">
+                    <div class="label">已输出数</div>
+                    <div id="copiedVideos" class="value">0</div>
+                </div>
+            </div>
+            <div style="margin-top: 16px;">
+                <div class="muted">输出目录</div>
+                <div id="outputPath" class="mono">-</div>
+            </div>
+            <div style="margin-top: 12px;">
+                <div class="muted">汇总文件</div>
+                <div id="summaryPaths" class="mono">-</div>
+            </div>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h2>类别分布</h2>
+                <div id="clusterList" class="cluster-list">
+                    <div class="muted">暂无结果</div>
+                </div>
+            </div>
+            <div class="card">
+                <h2>执行日志</h2>
+                <div id="logList" class="log-list">
+                    <div class="muted">暂无日志</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>失败摘要</h2>
+            <pre id="failedList" class="muted">暂无失败项</pre>
+        </div>
+    </div>
+<script src="/static/api_client.js"></script>
+<script>
+        const API_BASE = '/video-clustering';
+        const TASK_ID_KEY = 'videoClusteringTaskId';
+        let pollingTimer = null;
+        let currentTaskId = localStorage.getItem(TASK_ID_KEY) || '';
+
+        const els = {
+            sourceDir: document.getElementById('sourceDir'),
+            outputDir: document.getElementById('outputDir'),
+            clusterCount: document.getElementById('clusterCount'),
+            outputMode: document.getElementById('outputMode'),
+            startBtn: document.getElementById('startBtn'),
+            refreshBtn: document.getElementById('refreshBtn'),
+            missingFeatureDecisionActions: document.getElementById('missingFeatureDecisionActions'),
+            keepMissingFeatureBtn: document.getElementById('keepMissingFeatureBtn'),
+            discardMissingFeatureBtn: document.getElementById('discardMissingFeatureBtn'),
+            message: document.getElementById('message'),
+            taskId: document.getElementById('taskId'),
+            statusText: document.getElementById('statusText'),
+            phaseText: document.getElementById('phaseText'),
+            durationText: document.getElementById('durationText'),
+            progressBar: document.getElementById('progressBar'),
+            totalVideos: document.getElementById('totalVideos'),
+            matchedVideos: document.getElementById('matchedVideos'),
+            failedVideos: document.getElementById('failedVideos'),
+            copiedVideos: document.getElementById('copiedVideos'),
+            outputPath: document.getElementById('outputPath'),
+            summaryPaths: document.getElementById('summaryPaths'),
+            clusterList: document.getElementById('clusterList'),
+            logList: document.getElementById('logList'),
+            failedList: document.getElementById('failedList'),
+        };
+
+        function setMessage(text, isError = false) {
+            els.message.textContent = text || '';
+            els.message.style.color = isError ? '#f87171' : '#94a3b8';
+        }
+
+        function renderClusters(clusters) {
+            if (!clusters || clusters.length === 0) {
+                els.clusterList.innerHTML = '<div class="muted">暂无结果</div>';
+                return;
+            }
+            els.clusterList.innerHTML = clusters
+                .map(cluster => `<div class="cluster-item"><strong>${cluster.cluster_name}</strong><div class="muted">视频数：${cluster.video_count}</div></div>`)
+                .join('');
+        }
+
+        function renderLogs(logs) {
+            if (!logs || logs.length === 0) {
+                els.logList.innerHTML = '<div class="muted">暂无日志</div>';
+                return;
+            }
+            els.logList.innerHTML = logs.slice().reverse().map(log => `<div class="log-item mono">${escapeHtml(log)}</div>`).join('');
+        }
+
+        function escapeHtml(text) {
+            return String(text)
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;');
+        }
+
+        function renderFailedItems(items) {
+            if (!items || items.length === 0) {
+                els.failedList.textContent = '暂无失败项';
+                return;
+            }
+            els.failedList.textContent = JSON.stringify(items, null, 2);
+        }
+
+        function renderStatus(task) {
+            els.taskId.textContent = task?.task_id || '-';
+            els.statusText.textContent = task?.status || 'idle';
+            els.phaseText.textContent = task?.phase || '-';
+            els.durationText.textContent = task?.duration_seconds ?? '-';
+            els.progressBar.style.width = `${task?.progress_percent || 0}%`;
+            els.totalVideos.textContent = task?.total_videos ?? 0;
+            els.matchedVideos.textContent = task?.matched_videos ?? 0;
+            els.failedVideos.textContent = task?.failed_videos ?? 0;
+            els.copiedVideos.textContent = task?.copied_videos ?? 0;
+            els.outputPath.textContent = task?.output_dir || '-';
+
+            const summaryParts = [
+                task?.summary_json,
+                task?.summary_csv,
+                task?.failed_json,
+            ].filter(Boolean);
+            els.summaryPaths.textContent = summaryParts.length ? summaryParts.join('\n') : '-';
+
+            renderClusters(task?.clusters || []);
+            renderLogs(task?.logs || []);
+            renderFailedItems(task?.failed_items || []);
+
+            if (task?.message) {
+                setMessage(task.message, task.status === 'failed');
+            }
+
+            const awaitingDecision = task?.status === 'awaiting_missing_feature_decision';
+            const isRunning = task?.status === 'queued' || task?.status === 'running';
+            els.startBtn.disabled = isRunning || awaitingDecision;
+            els.missingFeatureDecisionActions.style.display = awaitingDecision ? 'flex' : 'none';
+            els.keepMissingFeatureBtn.disabled = !awaitingDecision;
+            els.discardMissingFeatureBtn.disabled = !awaitingDecision;
+        }
+
+        async function fetchStatus(useResultEndpoint = false) {
+            if (!currentTaskId) {
+                return;
+            }
+            const endpoint = useResultEndpoint ? 'result' : 'status';
+            const res = await window.AppApi.request(`${API_BASE}/${endpoint}?task_id=${encodeURIComponent(currentTaskId)}`, { cache: 'no-store' });
+            if (!res.ok) {
+                throw new Error(await res.text());
+            }
+            const data = await res.json();
+            renderStatus(data);
+
+            if (data.status === 'completed' || data.status === 'failed' || data.status === 'awaiting_missing_feature_decision') {
+                stopPolling();
+                if (!useResultEndpoint && (data.status === 'completed' || data.status === 'failed')) {
+                    await fetchStatus(true);
+                }
+            }
+        }
+
+        function stopPolling() {
+            if (pollingTimer) {
+                clearInterval(pollingTimer);
+                pollingTimer = null;
+            }
+        }
+
+        function startPolling() {
+            stopPolling();
+            pollingTimer = setInterval(async () => {
+                try {
+                    await fetchStatus(false);
+                } catch (error) {
+                    console.error(error);
+                    setMessage(`状态刷新失败：${error.message}`, true);
+                    stopPolling();
+                }
+            }, 1500);
+        }
+
+        async function startTask() {
+            const sourceDir = els.sourceDir.value.trim();
+            const outputDir = els.outputDir.value.trim();
+            const clusterCount = Number(els.clusterCount.value);
+            const outputMode = els.outputMode.value;
+
+            if (!sourceDir || !outputDir) {
+                setMessage('请输入视频源目录和输出根目录', true);
+                return;
+            }
+            if (!Number.isInteger(clusterCount) || clusterCount < 1) {
+                setMessage('聚类数量必须是大于等于 1 的整数', true);
+                return;
+            }
+            if (outputMode === 'move') {
+                const confirmed = window.confirm('当前选择的是“移动”。执行后原视频会被移入聚类结果目录，不再保留在原位置。确定继续吗？');
+                if (!confirmed) {
+                    return;
+                }
+            }
+
+            els.startBtn.disabled = true;
+            setMessage('正在启动聚类任务...');
+
+            try {
+                const res = await window.AppApi.request(`${API_BASE}/start`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        source_dir: sourceDir,
+                        output_dir: outputDir,
+                        cluster_count: clusterCount,
+                        output_mode: outputMode
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.detail || JSON.stringify(data));
+                }
+                currentTaskId = data.task_id;
+                localStorage.setItem(TASK_ID_KEY, currentTaskId);
+                renderStatus(data.status);
+                setMessage(data.message || '任务已启动');
+                startPolling();
+            } catch (error) {
+                els.startBtn.disabled = false;
+                setMessage(`启动失败：${error.message}`, true);
+            }
+        }
+
+        async function applyMissingFeatureDecision(keepMissingFeatureVideos) {
+            if (!currentTaskId) {
+                setMessage('当前没有可处理的聚类任务', true);
+                return;
+            }
+
+            els.keepMissingFeatureBtn.disabled = true;
+            els.discardMissingFeatureBtn.disabled = true;
+            setMessage(
+                keepMissingFeatureVideos
+                    ? '正在保留缺特征视频...'
+                    : '正在移动缺特征视频到 feature_not_found_discarded...',
+            );
+
+            try {
+                const res = await window.AppApi.request(`${API_BASE}/missing-feature-decision`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        task_id: currentTaskId,
+                        keep_missing_feature_videos: keepMissingFeatureVideos,
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.detail || JSON.stringify(data));
+                }
+                renderStatus(data.status);
+                setMessage(data.message || '缺特征视频处理任务已启动');
+                startPolling();
+            } catch (error) {
+                setMessage(`处理失败：${error.message}`, true);
+                await fetchStatus(false).catch(() => {});
+            }
+        }
+
+        els.startBtn.addEventListener('click', startTask);
+        els.refreshBtn.addEventListener('click', async () => {
+            try {
+                await fetchStatus(false);
+            } catch (error) {
+                setMessage(`刷新失败：${error.message}`, true);
+            }
+        });
+        els.keepMissingFeatureBtn.addEventListener('click', () => applyMissingFeatureDecision(true));
+        els.discardMissingFeatureBtn.addEventListener('click', () => applyMissingFeatureDecision(false));
+
+        if (currentTaskId) {
+            fetchStatus(false).then(() => {
+                const status = els.statusText.textContent;
+                if (status === 'queued' || status === 'running') {
+                    startPolling();
+                }
+            }).catch(() => {
+                localStorage.removeItem(TASK_ID_KEY);
+                currentTaskId = '';
+            });
+        }
+    </script>
+</body>
+</html>

@@ -1,0 +1,495 @@
+
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>主动学习坏样本检测</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+        .container { max-width: 1000px; margin: 0 auto; padding: 24px; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 24px; margin-bottom: 24px; }
+        h1 { margin: 0 0 24px; color: #60a5fa; }
+        h2 { margin: 0 0 16px; font-size: 1.25rem; color: #94a3b8; }
+        .input-group { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+        input[type="text"] { flex: 1; padding: 10px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: white; }
+        button { padding: 10px 20px; border-radius: 6px; border: none; font-weight: 600; cursor: pointer; transition: all .2s; }
+        .btn-primary { background: #3b82f6; color: white; }
+        .btn-primary:hover { background: #2563eb; }
+        .btn-success { background: #10b981; color: white; }
+        .btn-danger { background: #ef4444; color: white; }
+        .btn-secondary { background: #475569; color: white; }
+        
+        .status-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; text-align: center; }
+        .stat-item { background: #0f172a; padding: 16px; border-radius: 8px; }
+        .stat-val { font-size: 24px; font-weight: bold; color: #e2e8f0; }
+        .stat-label { font-size: 14px; color: #94a3b8; }
+
+        .candidate-list { display: grid; gap: 16px; }
+        .candidate-item { background: #0f172a; padding: 16px; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; }
+        .candidate-info { flex: 1; }
+        .candidate-path { font-family: monospace; color: #cbd5e1; }
+        .candidate-prob { font-size: 14px; color: #fbbf24; margin-top: 4px; }
+        .candidate-actions { display: flex; gap: 8px; }
+        .candidate-select { margin-top: 12px; font-size: 14px; color: #cbd5e1; display: flex; align-items: center; gap: 8px; }
+        .candidate-select input { width: 16px; height: 16px; cursor: pointer; }
+        .batch-actions { margin-top: 16px; padding-top: 16px; border-top: 1px solid #334155; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+        .batch-actions.hidden { display: none; }
+        .batch-summary { font-size: 14px; color: #94a3b8; }
+        .pager { margin-top: 12px; display: flex; align-items: center; gap: 10px; color: #94a3b8; }
+        .pager.hidden { display: none; }
+        .pager input { width: 80px; padding: 8px; border-radius: 6px; border: 1px solid #475569; background: #0f172a; color: white; }
+        .pager .pager-info { font-size: 14px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>主动学习坏样本检测</h1>
+        
+        <div class="card">
+            <h2>状态概览</h2>
+            <div class="status-grid">
+                <div class="stat-item">
+                    <div class="stat-val" id="total-samples">0</div>
+                    <div class="stat-label">总样本数</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-val" id="labeled-samples">0</div>
+                    <div class="stat-label">已标注</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-val" id="unlabeled-samples">0</div>
+                    <div class="stat-label">待标注</div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <h2>操作控制</h2>
+            <div class="input-group">
+                <input type="text" id="video-dir" placeholder="输入视频文件夹路径 (多个路径用英文逗号 , 分隔)" value="">
+                <button class="btn-primary" onclick="startScan()">扫描并提取特征</button>
+            </div>
+            <div class="input-group">
+                <button class="btn-secondary" onclick="startTraining()">开始训练模型</button>
+                <button class="btn-secondary" onclick="startPrediction()">全量预测</button>
+                <button class="btn-danger" onclick="startDeletion()" style="margin-left: 10px;">执行删除(移动)</button>
+            </div>
+            <div id="message" style="margin-top: 10px; color: #10b981; min-height: 20px;"></div>
+        </div>
+
+        <div class="card">
+            <h2>待人工复核 (Top N Bad Candidates)</h2>
+            <div class="input-group">
+                <input type="number" id="candidate-limit" value="10" min="1" max="100" style="width: 80px; flex: 0 0 auto;">
+                <button class="btn-primary" onclick="refreshCandidates()">刷新候选列表</button>
+                <input type="number" id="low-bad-threshold" value="20" min="0" max="100" step="0.1" style="width: 120px; flex: 0 0 auto;" title="坏样本率阈值（百分比）">
+                <button class="btn-success" onclick="refreshLowBadCandidates()">展示低坏率</button>
+            </div>
+            <div class="input-group">
+                <input type="text" id="extract-dest-dir" placeholder="提取目标文件夹(可留空)" style="width: 260px; flex: 1 1 260px;">
+                <button class="btn-danger" onclick="extractLowBadToFolder()">提取低坏率</button>
+                <input type="number" id="high-bad-threshold" value="80" min="0" max="100" step="0.1" style="width: 120px; flex: 0 0 auto;" title="坏样本率阈值（百分比，高于则提取）">
+                <button class="btn-danger" onclick="extractHighBadToFolder()">提取高坏率</button>
+                <button class="btn-success" onclick="startPlayerReview()" style="margin-left: 10px; background-color: #8b5cf6;">进入播放器快速复核</button>
+            </div>
+            <div id="low-pager" class="pager hidden">
+                <button id="low-prev" class="btn-secondary" onclick="lowPrevPage()">上一页</button>
+                <button id="low-next" class="btn-secondary" onclick="lowNextPage()">下一页</button>
+                <div id="low-pager-info" class="pager-info">第 0/0 页（共 0 个）</div>
+                <input type="number" id="low-page-input" min="1" step="1" placeholder="页码">
+                <button class="btn-secondary" onclick="lowGoToPage()">跳转</button>
+            </div>
+            <div id="candidate-list" class="candidate-list">
+                <!-- Candidates will be injected here -->
+            </div>
+            <div id="batch-actions" class="batch-actions hidden">
+                <div id="batch-summary" class="batch-summary">已勾选 0 个样本</div>
+                <button id="batch-apply-btn" class="btn-danger" onclick="batchApplyCheckboxRule()" disabled>批量应用：勾选为好 / 未勾选为坏</button>
+            </div>
+        </div>
+    </div>
+<script src="/static/api_client.js"></script>
+<script>
+        const API_BASE = "/bad-sample-detection";
+        const selectedGoodCandidates = new Set();
+        let currentCandidateIds = [];
+        const lowModeState = { active: false, threshold: 20.0, page: 1, totalPages: 0, total: 0 };
+
+        async function fetchStatus() {
+            try {
+                const res = await window.AppApi.request(`${API_BASE}/status`, { cache: 'no-store' });
+                const data = await res.json();
+                document.getElementById('total-samples').textContent = data.total_samples;
+                document.getElementById('labeled-samples').textContent = data.labeled_samples;
+                document.getElementById('unlabeled-samples').textContent = data.unlabeled_samples;
+            } catch (e) {
+                console.error("Failed to fetch status", e);
+            }
+        }
+
+        function showMessage(msg) {
+            const el = document.getElementById('message');
+            el.textContent = msg;
+            setTimeout(() => el.textContent = '', 3000);
+        }
+
+        async function startScan() {
+            const dir = document.getElementById('video-dir').value;
+            if (!dir) return alert("请输入目录路径");
+            try {
+                const res = await window.AppApi.request(`${API_BASE}/scan`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({video_dir: dir})
+                });
+                const data = await res.json();
+                showMessage((data.message || '').replace('include_labeled_good=true, ',''));
+                fetchStatus();
+            } catch (e) {
+                alert("扫描失败: " + e);
+            }
+        }
+
+        async function startTraining() {
+            try {
+                const res = await window.AppApi.request(`${API_BASE}/train`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({epochs: 10})
+                });
+                const data = await res.json();
+                showMessage(data.message);
+            } catch (e) {
+                alert("训练请求失败: " + e);
+            }
+        }
+
+        async function startPrediction() {
+            try {
+                const res = await window.AppApi.request(`${API_BASE}/predict`, { method: 'POST' });
+                const data = await res.json();
+                showMessage(data.message);
+            } catch (e) {
+                alert("预测请求失败: " + e);
+            }
+        }
+
+        async function startDeletion() {
+            if (!confirm("确定要将所有标记为 'Bad' 的样本移动到 deleted_clips 文件夹吗？此操作可逆，但请确认。")) return;
+            try {
+                const res = await window.AppApi.request(`${API_BASE}/delete`, { method: 'POST' });
+                const data = await res.json();
+                showMessage(data.message);
+                fetchStatus();
+            } catch (e) {
+                alert("执行删除失败: " + e);
+            }
+        }
+
+        async function startPlayerReview() {
+            try {
+                const limit = document.getElementById('candidate-limit').value || 10;
+                // Get candidates
+                const res = await window.AppApi.request(`${API_BASE}/candidates?limit=${limit}`, { cache: 'no-store' });
+                const candidates = await res.json();
+                
+                if (candidates.length === 0) {
+                    alert("暂无待复核样本");
+                    return;
+                }
+
+                // Send to vedio_delete
+                // Note: vedio_delete API is at /api/set-candidates (relative to root)
+                const setRes = await window.AppApi.request('/api/set-candidates', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({candidates: candidates})
+                });
+                
+                if (setRes.ok) {
+                    // Redirect to vedio_delete with review mode
+                    window.location.href = '/vedio_delete?mode=review';
+                } else {
+                    alert("无法启动播放器: " + (await setRes.text()));
+                }
+            } catch (e) {
+                console.error("Failed to start review", e);
+                alert("启动失败: " + e);
+            }
+        }
+
+        async function refreshCandidates() {
+            try {
+                lowModeState.active = false;
+                updateLowPager();
+                const limit = document.getElementById('candidate-limit').value || 10;
+                const res = await window.AppApi.request(`${API_BASE}/candidates?limit=${limit}`, { cache: 'no-store' });
+                const candidates = await res.json();
+                renderCandidates(candidates);
+                fetchStatus();
+            } catch (e) {
+                console.error("Failed to fetch candidates", e);
+            }
+        }
+
+        async function refreshLowBadCandidates() {
+            try {
+                const threshold = parseFloat(document.getElementById('low-bad-threshold').value);
+                if (Number.isNaN(threshold) || threshold < 0 || threshold > 100) {
+                    alert("请输入 0~100 之间的坏样本率阈值（可小数）");
+                    return;
+                }
+                lowModeState.active = true;
+                lowModeState.threshold = threshold;
+                await loadLowPage(1);
+                fetchStatus();
+            } catch (e) {
+                console.error("Failed to fetch low bad candidates", e);
+            }
+        }
+
+        async function extractLowBadToFolder() {
+            try {
+                const threshold = parseFloat(document.getElementById('low-bad-threshold').value);
+                if (Number.isNaN(threshold) || threshold < 0 || threshold > 100) {
+                    alert("请输入 0~100 之间的坏样本率阈值（可小数）");
+                    return;
+                }
+                const destDir = document.getElementById('extract-dest-dir').value || "";
+                if (!confirm(`确定要将坏样本率 < ${threshold}% 的视频移动到目标文件夹吗？`)) {
+                    return;
+                }
+                const res = await window.AppApi.request(`${API_BASE}/extract-low`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ max_bad_percent: threshold, dest_dir: destDir })
+                });
+                if (!res.ok) {
+                    throw new Error(await res.text());
+                }
+                const data = await res.json();
+                showMessage(data.message);
+            } catch (e) {
+                alert("提取失败: " + e);
+            }
+        }
+
+        async function extractHighBadToFolder() {
+            try {
+                const threshold = parseFloat(document.getElementById('high-bad-threshold').value);
+                if (Number.isNaN(threshold) || threshold < 0 || threshold > 100) {
+                    alert("请输入 0~100 之间的坏样本率阈值（可小数）");
+                    return;
+                }
+                const destDir = document.getElementById('extract-dest-dir').value || "";
+                if (!confirm(`确定要将坏样本率 > ${threshold}% 的视频移动到目标文件夹吗？`)) {
+                    return;
+                }
+                const res = await window.AppApi.request(`${API_BASE}/extract-high`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ min_bad_percent: threshold, dest_dir: destDir })
+                });
+                if (!res.ok) {
+                    throw new Error(await res.text());
+                }
+                const data = await res.json();
+                showMessage(data.message);
+            } catch (e) {
+                alert("提取失败: " + e);
+            }
+        }
+
+        async function loadLowPage(page) {
+            const res = await window.AppApi.request(`${API_BASE}/low-candidates?max_bad_percent=${lowModeState.threshold}&page=${page}`, { cache: 'no-store' });
+            if (!res.ok) {
+                throw new Error(await res.text());
+            }
+            const data = await res.json();
+            lowModeState.page = data.page;
+            lowModeState.totalPages = data.total_pages;
+            lowModeState.total = data.total;
+            renderCandidates(data.items || []);
+            updateLowPager();
+        }
+
+        function updateLowPager() {
+            const pager = document.getElementById('low-pager');
+            const info = document.getElementById('low-pager-info');
+            const prev = document.getElementById('low-prev');
+            const next = document.getElementById('low-next');
+
+            if (!lowModeState.active) {
+                pager.classList.add('hidden');
+                return;
+            }
+
+            pager.classList.remove('hidden');
+            const p = lowModeState.page;
+            const tp = lowModeState.totalPages;
+            const total = lowModeState.total;
+            info.textContent = `第 ${p}/${tp} 页（共 ${total} 个）`;
+            prev.disabled = p <= 1;
+            next.disabled = tp === 0 || p >= tp;
+        }
+
+        async function lowPrevPage() {
+            if (!lowModeState.active || lowModeState.page <= 1) return;
+            try {
+                await loadLowPage(lowModeState.page - 1);
+            } catch (e) {
+                alert("翻页失败: " + e);
+            }
+        }
+
+        async function lowNextPage() {
+            if (!lowModeState.active || lowModeState.page >= lowModeState.totalPages) return;
+            try {
+                await loadLowPage(lowModeState.page + 1);
+            } catch (e) {
+                alert("翻页失败: " + e);
+            }
+        }
+
+        async function lowGoToPage() {
+            if (!lowModeState.active) return;
+            const v = parseInt(document.getElementById('low-page-input').value, 10);
+            if (Number.isNaN(v) || v < 1) {
+                alert("请输入有效页码（>=1）");
+                return;
+            }
+            if (lowModeState.totalPages > 0 && v > lowModeState.totalPages) {
+                alert(`页码超出范围（最大 ${lowModeState.totalPages}）`);
+                return;
+            }
+            try {
+                await loadLowPage(v);
+            } catch (e) {
+                alert("跳转失败: " + e);
+            }
+        }
+
+        function renderCandidates(candidates) {
+            const container = document.getElementById('candidate-list');
+            const batchActions = document.getElementById('batch-actions');
+            container.innerHTML = '';
+            currentCandidateIds = candidates.map(c => c.clip_id);
+
+            const candidateIds = new Set(candidates.map(c => c.clip_id));
+            Array.from(selectedGoodCandidates).forEach(clipId => {
+                if (!candidateIds.has(clipId)) {
+                    selectedGoodCandidates.delete(clipId);
+                }
+            });
+
+            if (candidates.length === 0) {
+                currentCandidateIds = [];
+                container.innerHTML = '<div style="color: #64748b; text-align: center;">暂无高风险样本或未进行预测</div>';
+                batchActions.classList.add('hidden');
+                return;
+            }
+
+            batchActions.classList.remove('hidden');
+            candidates.forEach(c => {
+                const div = document.createElement('div');
+                div.className = 'candidate-item';
+                div.innerHTML = `
+                    <div class="candidate-info">
+                        <div class="candidate-path">${c.filename}</div>
+                        <div class="candidate-prob">坏样本概率: ${(c.probability * 100).toFixed(2)}%</div>
+                        <div style="font-size: 12px; color: #64748b; margin-bottom: 8px;">${c.video_path}</div>
+                        <video controls style="width: 320px; height: 180px; background: #000; border-radius: 4px;">
+                            <source src="${API_BASE}/preview/${c.clip_id}" type="video/mp4">
+                            您的浏览器不支持视频预览
+                        </video>
+                    </div>
+                    <div class="candidate-actions" style="flex-direction: column; justify-content: center;">
+                        <button class="btn-success" onclick="labelSample('${c.clip_id}', false)" style="margin-bottom: 8px;">标记为好 (Good)</button>
+                        <button class="btn-danger" onclick="labelSample('${c.clip_id}', true)">标记为坏 (Bad)</button>
+                        <label class="candidate-select">
+                            <input type="checkbox" ${selectedGoodCandidates.has(c.clip_id) ? 'checked' : ''} onchange="toggleBatchSelection('${c.clip_id}', this.checked)">
+                            <span>加入批量标记为好</span>
+                        </label>
+                    </div>
+                `;
+                container.appendChild(div);
+            });
+
+            updateBatchActions();
+        }
+
+        async function labelSample(clipId, isBad) {
+            try {
+                const res = await window.AppApi.request(`${API_BASE}/label`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({clip_id: clipId, is_bad: isBad})
+                });
+
+                if (!res.ok) {
+                    throw new Error(await res.text());
+                }
+
+                selectedGoodCandidates.delete(clipId);
+                // Remove from list immediately for better UX
+                refreshCandidates(); 
+            } catch (e) {
+                alert("标记失败: " + e);
+            }
+        }
+
+        function toggleBatchSelection(clipId, checked) {
+            if (checked) {
+                selectedGoodCandidates.add(clipId);
+            } else {
+                selectedGoodCandidates.delete(clipId);
+            }
+
+            updateBatchActions();
+        }
+
+        function updateBatchActions() {
+            const count = selectedGoodCandidates.size;
+            const total = currentCandidateIds.length;
+            const summary = document.getElementById('batch-summary');
+            const button = document.getElementById('batch-apply-btn');
+
+            summary.textContent = `当前批次共 ${total} 个样本，已勾选 ${count} 个标记为好，未勾选项将自动标记为坏`;
+            button.disabled = total === 0;
+        }
+
+        async function batchApplyCheckboxRule() {
+            const goodClipIds = currentCandidateIds.filter(clipId => selectedGoodCandidates.has(clipId));
+            const badClipIds = currentCandidateIds.filter(clipId => !selectedGoodCandidates.has(clipId));
+
+            try {
+                const res = await window.AppApi.request(`${API_BASE}/label/review-batch`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        bad_clip_ids: badClipIds,
+                        good_clip_ids: goodClipIds
+                    })
+                });
+
+                if (!res.ok) {
+                    throw new Error(await res.text());
+                }
+
+                const data = await res.json();
+                selectedGoodCandidates.clear();
+                currentCandidateIds = [];
+                showMessage(data.message);
+                refreshCandidates();
+            } catch (e) {
+                alert("批量标记失败: " + e);
+            }
+        }
+
+        // Init
+        fetchStatus();
+        setInterval(fetchStatus, 5000); // Auto refresh status
+    </script>
+</body>
+</html>

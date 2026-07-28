@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MP4 扁平搬移重命名</title>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+        .container { max-width: 1280px; margin: 0 auto; padding: 24px; }
+        .back-link { display: inline-block; margin-bottom: 16px; color: #93c5fd; text-decoration: none; }
+        .card { background: #1e293b; border: 1px solid #334155; border-radius: 12px; padding: 20px; margin-bottom: 20px; }
+        h1 { margin: 0 0 16px; color: #60a5fa; }
+        h2 { margin: 0 0 12px; color: #cbd5e1; font-size: 18px; }
+        .desc, .muted { color: #94a3b8; }
+        .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+        .field { display: flex; flex-direction: column; gap: 8px; }
+        .field.full { grid-column: 1 / -1; }
+        label { color: #cbd5e1; font-size: 14px; }
+        input { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; }
+        button { padding: 10px 18px; border: none; border-radius: 8px; cursor: pointer; font-weight: 600; }
+        button.primary { background: #2563eb; color: #fff; }
+        button.secondary { background: #475569; color: #fff; }
+        button:disabled { opacity: 0.65; cursor: not-allowed; }
+        .actions { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 16px; }
+        .status-row { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 12px; }
+        .status-chip { background: #0f172a; border: 1px solid #334155; border-radius: 999px; padding: 6px 10px; color: #cbd5e1; }
+        .progress { width: 100%; height: 12px; background: #0f172a; border-radius: 999px; overflow: hidden; border: 1px solid #334155; }
+        .progress-bar { height: 100%; background: linear-gradient(90deg, #2563eb, #10b981); width: 0%; transition: width .2s ease; }
+        .stats { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+        .stat { background: #0f172a; border-radius: 10px; padding: 14px; }
+        .stat .label { color: #94a3b8; font-size: 13px; }
+        .stat .value { margin-top: 6px; font-size: 22px; font-weight: 700; }
+        .mono { font-family: Consolas, Monaco, monospace; word-break: break-all; white-space: pre-wrap; }
+        .log-list { display: grid; gap: 10px; }
+        .log-item { background: #0f172a; border-radius: 8px; padding: 12px; }
+        pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
+        @media (max-width: 1100px) {
+            .grid, .stats { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <a class="back-link" href="/">← 返回首页</a>
+        <h1>MP4 扁平搬移重命名</h1>
+
+        <div class="card">
+            <h2>说明</h2>
+            <p class="desc">本模块会递归扫描输入目录及其全部子目录中的 `.mp4` / `.MP4` 文件，并统一移动到你指定的输出目录根层，不再保留原有子目录结构。</p>
+            <p class="desc">文件名会按“去掉序号后面的 id”规则清洗，例如 `宫崎骏-0003_7b76d83aecb5686b.mp4` 会输出为 `宫崎骏-0003.mp4`。</p>
+            <p class="desc">如果清洗后重名，系统会自动补 `_1`、`_2` 等后缀，避免覆盖已有文件，并在输出目录写入结果汇总 JSON。</p>
+        </div>
+
+        <div class="card">
+            <h2>任务配置</h2>
+            <div class="grid">
+                <div class="field full">
+                    <label for="sourceDir">输入目录</label>
+                    <input id="sourceDir" type="text" placeholder="例如：E:\Videos\input">
+                </div>
+                <div class="field full">
+                    <label for="outputDir">输出目录</label>
+                    <input id="outputDir" type="text" placeholder="例如：E:\Videos\flattened_output">
+                </div>
+            </div>
+            <div class="actions">
+                <button id="startBtn" class="primary">开始执行</button>
+                <button id="refreshBtn" class="secondary">刷新状态</button>
+            </div>
+            <div id="message" class="desc" style="margin-top: 12px;"></div>
+        </div>
+
+        <div class="card">
+            <h2>任务状态</h2>
+            <div class="status-row">
+                <div class="status-chip">任务ID：<span id="taskId" class="mono">-</span></div>
+                <div class="status-chip">状态：<span id="statusText">idle</span></div>
+                <div class="status-chip">阶段：<span id="phaseText">-</span></div>
+                <div class="status-chip">耗时：<span id="durationText">-</span></div>
+            </div>
+            <div class="progress">
+                <div id="progressBar" class="progress-bar"></div>
+            </div>
+            <div class="stats" style="margin-top: 16px;">
+                <div class="stat"><div class="label">扫描总数</div><div id="totalFiles" class="value">0</div></div>
+                <div class="stat"><div class="label">已处理</div><div id="processedFiles" class="value">0</div></div>
+                <div class="stat"><div class="label">已移动</div><div id="movedFiles" class="value">0</div></div>
+                <div class="stat"><div class="label">已改名</div><div id="renamedFiles" class="value">0</div></div>
+                <div class="stat"><div class="label">重名补后缀</div><div id="conflictRenamedFiles" class="value">0</div></div>
+                <div class="stat"><div class="label">失败数</div><div id="failedFiles" class="value">0</div></div>
+            </div>
+            <div class="stats" style="margin-top: 12px;">
+                <div class="stat"><div class="label">已跳过</div><div id="skippedFiles" class="value">0</div></div>
+                <div class="stat" style="grid-column: span 5;"><div class="label">输出文件</div><div id="summaryPaths" class="value mono" style="font-size: 12px; font-weight: 500;">-</div></div>
+            </div>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <h2>执行日志</h2>
+                <div id="logList" class="log-list">
+                    <div class="muted">暂无日志</div>
+                </div>
+            </div>
+            <div class="card">
+                <h2>结果与失败摘要</h2>
+                <div class="muted" style="margin-bottom: 6px;">结果列表</div>
+                <pre id="resultList" class="mono muted">暂无结果</pre>
+                <div class="muted" style="margin: 12px 0 6px;">失败列表</div>
+                <pre id="failedList" class="mono muted">暂无失败项</pre>
+            </div>
+        </div>
+    </div>
+<script src="/static/api_client.js"></script>
+<script>
+        const API_BASE = '/mp4-flatten-move';
+        const TASK_ID_KEY = 'mp4FlattenMoveTaskId';
+        let pollingTimer = null;
+        let currentTaskId = localStorage.getItem(TASK_ID_KEY) || '';
+
+        const els = {
+            sourceDir: document.getElementById('sourceDir'),
+            outputDir: document.getElementById('outputDir'),
+            startBtn: document.getElementById('startBtn'),
+            refreshBtn: document.getElementById('refreshBtn'),
+            message: document.getElementById('message'),
+            taskId: document.getElementById('taskId'),
+            statusText: document.getElementById('statusText'),
+            phaseText: document.getElementById('phaseText'),
+            durationText: document.getElementById('durationText'),
+            progressBar: document.getElementById('progressBar'),
+            totalFiles: document.getElementById('totalFiles'),
+            processedFiles: document.getElementById('processedFiles'),
+            movedFiles: document.getElementById('movedFiles'),
+            renamedFiles: document.getElementById('renamedFiles'),
+            conflictRenamedFiles: document.getElementById('conflictRenamedFiles'),
+            skippedFiles: document.getElementById('skippedFiles'),
+            failedFiles: document.getElementById('failedFiles'),
+            summaryPaths: document.getElementById('summaryPaths'),
+            logList: document.getElementById('logList'),
+            resultList: document.getElementById('resultList'),
+            failedList: document.getElementById('failedList'),
+        };
+
+        function setMessage(text, isError = false) {
+            els.message.textContent = text || '';
+            els.message.style.color = isError ? '#f87171' : '#94a3b8';
+        }
+
+        function escapeHtml(text) {
+            return String(text ?? '')
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;');
+        }
+
+        function renderLogs(logs) {
+            if (!logs || logs.length === 0) {
+                els.logList.innerHTML = '<div class="muted">暂无日志</div>';
+                return;
+            }
+            els.logList.innerHTML = logs.slice().reverse().map(log => `<div class="log-item mono">${escapeHtml(log)}</div>`).join('');
+        }
+
+        function renderStatus(task) {
+            els.taskId.textContent = task?.task_id || '-';
+            els.statusText.textContent = task?.status || 'idle';
+            els.phaseText.textContent = task?.phase || '-';
+            els.durationText.textContent = task?.duration_seconds ?? '-';
+            els.progressBar.style.width = `${task?.progress_percent || 0}%`;
+            els.totalFiles.textContent = task?.total_files ?? 0;
+            els.processedFiles.textContent = task?.processed_files ?? 0;
+            els.movedFiles.textContent = task?.moved_files ?? 0;
+            els.renamedFiles.textContent = task?.renamed_files ?? 0;
+            els.conflictRenamedFiles.textContent = task?.conflict_renamed_files ?? 0;
+            els.skippedFiles.textContent = task?.skipped_files ?? 0;
+            els.failedFiles.textContent = task?.failed_files ?? 0;
+
+            const summaryParts = [
+                task?.summary_json,
+                task?.failed_json,
+            ].filter(Boolean);
+            els.summaryPaths.textContent = summaryParts.length ? summaryParts.join('\n') : '-';
+
+            els.resultList.textContent = task?.results?.length ? JSON.stringify(task.results, null, 2) : '暂无结果';
+            els.failedList.textContent = task?.failed_items?.length ? JSON.stringify(task.failed_items, null, 2) : '暂无失败项';
+            renderLogs(task?.logs || []);
+
+            if (task?.message) {
+                setMessage(task.message, task.status === 'failed');
+            }
+
+            const isRunning = task?.status === 'queued' || task?.status === 'running';
+            els.startBtn.disabled = isRunning;
+        }
+
+        async function fetchStatus(useResultEndpoint = false) {
+            if (!currentTaskId) {
+                return;
+            }
+            const endpoint = useResultEndpoint ? 'result' : 'status';
+            const res = await window.AppApi.request(`${API_BASE}/${endpoint}?task_id=${encodeURIComponent(currentTaskId)}`, { cache: 'no-store' });
+            if (!res.ok) {
+                throw new Error(await res.text());
+            }
+            const data = await res.json();
+            renderStatus(data);
+
+            if (data.status === 'completed' || data.status === 'failed') {
+                stopPolling();
+                if (!useResultEndpoint) {
+                    await fetchStatus(true);
+                }
+            }
+        }
+
+        function stopPolling() {
+            if (pollingTimer) {
+                clearInterval(pollingTimer);
+                pollingTimer = null;
+            }
+        }
+
+        function startPolling() {
+            stopPolling();
+            pollingTimer = setInterval(async () => {
+                try {
+                    await fetchStatus(false);
+                } catch (error) {
+                    console.error(error);
+                    setMessage(`状态刷新失败：${error.message}`, true);
+                    stopPolling();
+                }
+            }, 1500);
+        }
+
+        async function startTask() {
+            const sourceDir = els.sourceDir.value.trim();
+            const outputDir = els.outputDir.value.trim();
+
+            if (!sourceDir) {
+                setMessage('请输入输入目录', true);
+                return;
+            }
+            if (!outputDir) {
+                setMessage('请输入输出目录', true);
+                return;
+            }
+
+            els.startBtn.disabled = true;
+            setMessage('正在启动 MP4 扁平搬移任务...');
+
+            try {
+                const res = await window.AppApi.request(`${API_BASE}/start`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        source_dir: sourceDir,
+                        output_dir: outputDir,
+                    })
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                    throw new Error(data.detail || JSON.stringify(data));
+                }
+                currentTaskId = data.task_id;
+                localStorage.setItem(TASK_ID_KEY, currentTaskId);
+                renderStatus(data.status);
+                setMessage(data.message || '任务已启动');
+                startPolling();
+            } catch (error) {
+                els.startBtn.disabled = false;
+                setMessage(`启动失败：${error.message}`, true);
+            }
+        }
+
+        els.startBtn.addEventListener('click', startTask);
+        els.refreshBtn.addEventListener('click', async () => {
+            try {
+                await fetchStatus(false);
+            } catch (error) {
+                setMessage(`刷新失败：${error.message}`, true);
+            }
+        });
+
+        if (currentTaskId) {
+            fetchStatus(false).then(() => {
+                const status = els.statusText.textContent;
+                if (status === 'queued' || status === 'running') {
+                    startPolling();
+                }
+            }).catch(() => {
+                localStorage.removeItem(TASK_ID_KEY);
+                currentTaskId = '';
+            });
+        }
+    </script>
+</body>
+</html>

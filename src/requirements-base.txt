@@ -1,0 +1,6 @@
+# Shared data/config utilities used across features.
+numpy
+pandas
+PyYAML
+python-dotenv
+tqdm
